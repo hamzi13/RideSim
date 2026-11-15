@@ -1,0 +1,7 @@
+cmake-build-*/
+.idea/
+.PVS-Studio/
+cache/
+course/
+*.docx
+~$*
