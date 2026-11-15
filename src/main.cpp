@@ -1,7 +1,9 @@
 #include "raylib.h"
-
+#include "MapLoader.h"
+#include <cstdio>
 
 int main() {
+    printf("lines = %d\n", countLines("data/nodes.csv"));
     InitWindow(1280, 720, "RideSim");   // open a window: width, height, title
     SetTargetFPS(60);                   // aim for 60 frames per second (don't spin the CPU at 100%)
 
