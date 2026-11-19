@@ -1,11 +1,11 @@
 #include "raylib.h"
 #include "MapLoader.h"
-#include <cstdio>
+#include <iostream>
 
 int main() {
     int nodeCount = 0;
     Node* nodes = loadNodes("data/nodes.csv", nodeCount);
-    printf("nodeCount: %d\n", nodeCount);
+    std::cout << "nodeCount: " << nodeCount << std::endl;
 
     InitWindow(1280, 720, "RideSim");   // open a window: width, height, title
     SetTargetFPS(60);                   // aim for 60 frames per second (don't spin the CPU at 100%)

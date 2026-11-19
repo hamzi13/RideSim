@@ -162,6 +162,7 @@ git merge main                    # bring main's new work into your branch
 
 ## 7. Project code gotchas (save yourself a debugging night)
 
+- **Use `std::cout` for output, never `printf` / `.c_str()`.** C++ style only, the way we learned it in CS112.
 - **OSM IDs don't fit in `int`.** Always use `long long` for `osmId`.
 - **Edges store array indices, not OSM IDs.** Convert ID → index once, at load time, through the hash table.
 - **Every `new[]` needs a `delete[]`.** Every `new` needs a `delete`. Write the destructor at the same time as the constructor.
