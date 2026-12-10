@@ -4,8 +4,8 @@
 
 #ifndef RIDESIM_MAPLOADER_H
 #define RIDESIM_MAPLOADER_H
-#include <fstream>   // ifstream: open a file for reading
-#include <sstream>   // stringstream: treat one line like its own mini-file
+#include <fstream>
+#include <sstream>
 #include <string>
 
 #include "MapTypes.h"
@@ -13,5 +13,9 @@
 int countLines(const char* path);
 
 Node* loadNodes(const char* path, int& count);
+
+int findNodeIndex(Node* nodes, int nodeCount, long long osmId);
+
+Edge* loadEdges(const char* path, int& count, Node* nodes, int nodeCount);
 
 #endif //RIDESIM_MAPLOADER_H

@@ -16,16 +16,17 @@ int countLines(const char *path) {
         return -1;
     }
 
-    int nodes = 0;
+    int lines = 0;
     while (std::getline(file, line)) {
-        nodes++;
+        lines++;
     }
 
-    return nodes;
+    return lines;
 }
 
+// file columns: osmid, y, x  (y is lat, x is lon)
 Node *loadNodes(const char *path, int &count) {
-    count = countLines(path) - 1;
+    count = countLines(path) - 1;   // -1 for header
     if (count < 1) {
         return nullptr;
     }
@@ -34,20 +35,87 @@ Node *loadNodes(const char *path, int &count) {
 
     std::ifstream file(path);
     std::string line;
-    std::getline(file, line);
-    std::getline(file, line);
+    std::getline(file, line);   // skip header
 
-    std::stringstream ss(line);
-    std::string piece;
+    for (int i = 0; i < count; i++) {
+        std::getline(file, line);
+        std::stringstream ss(line);
+        std::string piece;
 
-    std::getline(ss, piece, ',');
-    std::cout << "piece: " << piece << std::endl;
+        std::getline(ss, piece, ',');
+        nodes[i].osmId = std::stoll(piece);
 
-    std::getline(ss, piece, ',');
-    std::cout << "piece: " << piece << std::endl;
+        std::getline(ss, piece, ',');
+        nodes[i].lat = std::stod(piece);
 
-    std::getline(ss, piece, ',');
-    std::cout << "piece: " << piece << std::endl;
+        std::getline(ss, piece, ',');
+        nodes[i].lon = std::stod(piece);
+    }
 
     return nodes;
+}
+
+// linear search for now, our hash table replaces this later (baseline for benchmark)
+int findNodeIndex(Node *nodes, int nodeCount, long long osmId) {
+    for (int i = 0; i < nodeCount; i++) {
+        if (nodes[i].osmId == osmId) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// file columns: u, v, length  (u and v are osm ids)
+// we store array indexes instead of osm ids so later we can just do nodes[edge.from]
+Edge *loadEdges(const char *path, int &count, Node *nodes, int nodeCount) {
+    int rowCount = countLines(path) - 1;
+    if (rowCount < 1) {
+        count = 0;
+        return nullptr;
+    }
+
+    Edge *edges = new Edge[rowCount];
+
+    std::ifstream file(path);
+    std::string line;
+    std::getline(file, line);
+
+    int loaded = 0;
+    int skipped = 0;
+
+    for (int i = 0; i < rowCount; i++) {
+        std::getline(file, line);
+        std::stringstream ss(line);
+        std::string piece;
+
+        std::getline(ss, piece, ',');
+        long long fromId = std::stoll(piece);
+
+        std::getline(ss, piece, ',');
+        long long toId = std::stoll(piece);
+
+        std::getline(ss, piece, ',');
+        float length = std::stof(piece);
+
+        int fromIndex = findNodeIndex(nodes, nodeCount, fromId);
+        int toIndex = findNodeIndex(nodes, nodeCount, toId);
+
+        // road goes to a node we don't have, skip it
+        if (fromIndex == -1 || toIndex == -1) {
+            skipped++;
+            continue;
+        }
+
+        edges[loaded].from = fromIndex;
+        edges[loaded].to = toIndex;
+        edges[loaded].length = length;
+        loaded++;
+    }
+
+    if (skipped > 0) {
+        std::cout << "Skipped " << skipped << " edges with unknown nodes" << std::endl;
+    }
+
+    count = loaded;
+    return edges;
 }
