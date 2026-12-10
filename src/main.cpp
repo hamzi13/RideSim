@@ -6,14 +6,26 @@
 const int SCREEN_WIDTH = 1280;
 const int SCREEN_HEIGHT = 720;
 
+const bool LOAD_KARACHI = false;
+
 int main() {
+    const char* nodesPath = nullptr;
+    const char* edgesPath = nullptr;
+    if (LOAD_KARACHI) {
+        nodesPath = "data/karachi/nodes.csv";
+        edgesPath = "data/karachi/edges.csv";
+    } else {
+        nodesPath = "data/giki/nodes.csv";
+        edgesPath = "data/giki/edges.csv";
+    }
+
     // nodes first, edges need them for the id lookup
     int nodeCount = 0;
-    Node* nodes = loadNodes("data/nodes.csv", nodeCount);
+    Node* nodes = loadNodes(nodesPath, nodeCount);
     std::cout << "Loaded " << nodeCount << " nodes" << std::endl;
 
     int edgeCount = 0;
-    Edge* edges = loadEdges("data/edges.csv", edgeCount, nodes, nodeCount);
+    Edge* edges = loadEdges(edgesPath, edgeCount, nodes, nodeCount);
     std::cout << "Loaded " << edgeCount << " edges" << std::endl;
 
     if (nodeCount < 1 || edgeCount < 1) {
