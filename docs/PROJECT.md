@@ -438,7 +438,7 @@ Shared: everyone writes the complexity and benchmark section for their own struc
 - Setup/config/boilerplate (CMake, IDE settings, build errors) can be given directly.
 - **Go one step at a time.** Don't bundle multiple steps into one reply during setup/building. Explain calmly, wait for confirmation, then continue.
 - When code is shown, keep it **plain and student-style**, not over-engineered.
-- C++17 only for project code. Respect the golden rules in §3 (own DS, STL only as baselines).
+- C++17 only for project code. Output with `std::cout` (no `printf` / C-style I/O). Respect the golden rules in §3 (own DS, STL only as baselines).
 - Before suggesting anything, read `PROGRESS.md` and check the actual files in the project folder. Don't assume what's been built.
 - At the end of a session, update `PROGRESS.md` (done / in progress / next step / decisions / known issues).
 - The documentation Word file lives in Hamza's OneDrive folder (see §2.2). Edit it in place; never create a new copy (that breaks sir's link). Ask Hamza to close Word first, or the file is locked.

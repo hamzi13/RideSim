@@ -1,18 +1,54 @@
 #include "raylib.h"
+#include "MapLoader.h"
+#include "Renderer.h"
+#include <iostream>
 
+const int SCREEN_WIDTH = 1280;
+const int SCREEN_HEIGHT = 720;
 
 int main() {
-    InitWindow(1280, 720, "RideSim");   // open a window: width, height, title
-    SetTargetFPS(60);                   // aim for 60 frames per second (don't spin the CPU at 100%)
+    // nodes first, edges need them for the id lookup
+    int nodeCount = 0;
+    Node* nodes = loadNodes("data/nodes.csv", nodeCount);
+    std::cout << "Loaded " << nodeCount << " nodes" << std::endl;
 
-    while (!WindowShouldClose()) {      // keep looping until the user hits X or Esc
-        BeginDrawing();                 // "starting a new flipbook page"
-        ClearBackground({15,15,20,255}); // wipe the page with a dark color (R, G, B, opacity)
-        DrawText("RideSim is alive", 40, 40, 30, RAYWHITE); // text, x, y, font size, color
-        DrawCircle(640, 360, 8, ORANGE);                     // circle at (x, y), radius, color
-        EndDrawing();                   // "page done, show it on screen"
+    int edgeCount = 0;
+    Edge* edges = loadEdges("data/edges.csv", edgeCount, nodes, nodeCount);
+    std::cout << "Loaded " << edgeCount << " edges" << std::endl;
+
+    if (nodeCount < 1 || edgeCount < 1) {
+        std::cout << "Map failed to load, check the data folder" << std::endl;
+        delete[] edges;
+        delete[] nodes;
+        return 1;
     }
 
-    CloseWindow();                      // clean up when the loop ends
+    Vector2* positions = projectNodes(nodes, nodeCount);
+
+    InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "RideSim");
+    SetTargetFPS(60);
+
+    Camera2D camera = makeFitCamera(positions, nodeCount, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+    while (!WindowShouldClose()) {
+        updateCamera(camera);
+
+        BeginDrawing();
+        ClearBackground({15, 15, 20, 255});
+
+        BeginMode2D(camera);
+        drawRoads(positions, edges, edgeCount);
+        EndMode2D();
+
+        // drawn after EndMode2D so it stays fixed on screen
+        DrawText("Drag to pan, scroll to zoom", 20, 20, 20, RAYWHITE);
+        DrawFPS(20, 50);
+        EndDrawing();
+    }
+
+    CloseWindow();
+    delete[] positions;
+    delete[] edges;
+    delete[] nodes;
     return 0;
 }
