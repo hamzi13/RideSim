@@ -11,12 +11,15 @@ const bool LOAD_KARACHI = false;
 int main() {
     const char* nodesPath = nullptr;
     const char* edgesPath = nullptr;
+    const char* shapesPath = nullptr;
     if (LOAD_KARACHI) {
         nodesPath = "data/karachi/nodes.csv";
         edgesPath = "data/karachi/edges.csv";
+        shapesPath = "data/karachi/shapes.csv";
     } else {
         nodesPath = "data/giki/nodes.csv";
         edgesPath = "data/giki/edges.csv";
+        shapesPath = "data/giki/shapes.csv";
     }
 
     // nodes first, edges need them for the id lookup
@@ -35,7 +38,21 @@ int main() {
         return 1;
     }
 
+    int shapeCount = 0;
+    ShapePoint* shapes = loadShapes(shapesPath, shapeCount);
+    std::cout << "Loaded " << shapeCount << " shape points" << std::endl;
+
+    if (shapeCount > 0) {
+        // edge row numbers only match if loadEdges didn't skip any rows
+        if (edgeCount == countLines(edgesPath) - 1) {
+            linkShapes(edges, edgeCount, shapes, shapeCount);
+        } else {
+            std::cout << "Some edges were skipped, drawing roads straight" << std::endl;
+        }
+    }
+
     Vector2* positions = projectNodes(nodes, nodeCount);
+    Vector2* shapePositions = projectShapes(shapes, shapeCount, nodes, nodeCount);
 
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "RideSim");
     SetTargetFPS(60);
@@ -49,7 +66,7 @@ int main() {
         ClearBackground({15, 15, 20, 255});
 
         BeginMode2D(camera);
-        drawRoads(positions, edges, edgeCount);
+        drawRoads(positions, shapePositions, edges, edgeCount, camera.zoom);
         EndMode2D();
 
         // drawn after EndMode2D so it stays fixed on screen
@@ -59,7 +76,9 @@ int main() {
     }
 
     CloseWindow();
+    delete[] shapePositions;
     delete[] positions;
+    delete[] shapes;
     delete[] edges;
     delete[] nodes;
     return 0;

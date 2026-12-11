@@ -18,4 +18,8 @@ int findNodeIndex(Node* nodes, int nodeCount, long long osmId);
 
 Edge* loadEdges(const char* path, int& count, Node* nodes, int nodeCount);
 
+ShapePoint* loadShapes(const char* path, int& count);
+
+void linkShapes(Edge* edges, int edgeCount, ShapePoint* shapes, int shapeCount);
+
 #endif //RIDESIM_MAPLOADER_H

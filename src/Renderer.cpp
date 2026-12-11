@@ -7,8 +7,7 @@
 
 const double METRES_PER_DEGREE = 111320.0;
 
-// lat/lon -> x/y in metres from the map centre. done once, not every frame
-Vector2 *projectNodes(Node *nodes, int nodeCount) {
+void findMapCenter(Node *nodes, int nodeCount, double &centerLat, double &centerLon) {
     double minLat = nodes[0].lat;
     double maxLat = nodes[0].lat;
     double minLon = nodes[0].lon;
@@ -19,21 +18,51 @@ Vector2 *projectNodes(Node *nodes, int nodeCount) {
         if (nodes[i].lon < minLon) minLon = nodes[i].lon;
         if (nodes[i].lon > maxLon) maxLon = nodes[i].lon;
     }
-    double centerLat = (minLat + maxLat) / 2.0;
-    double centerLon = (minLon + maxLon) / 2.0;
+    centerLat = (minLat + maxLat) / 2.0;
+    centerLon = (minLon + maxLon) / 2.0;
+}
 
+Vector2 projectPoint(double lat, double lon, double centerLat, double centerLon) {
     // longitude lines get closer away from the equator, without this the map looks stretched
     double lonScale = std::cos(centerLat * PI / 180.0);
+    double x = (lon - centerLon) * METRES_PER_DEGREE * lonScale;
+    double y = -(lat - centerLat) * METRES_PER_DEGREE;   // minus bc screen y goes down
 
-    Vector2 *positions = new Vector2[nodeCount];
+    Vector2 point;
+    point.x = (float) x;
+    point.y = (float) y;
+    return point;
+}
+
+// lat/lon -> x/y in metres from the map centre. done once, not every frame
+Vector2 *projectNodes(Node *nodes, int nodeCount) {
+    double centerLat = 0.0;
+    double centerLon = 0.0;
+    findMapCenter(nodes, nodeCount, centerLat, centerLon);
+
+    Vector2 *positions = new Vector2[nodeCount];   // freed in main
     for (int i = 0; i < nodeCount; i++) {
-        double x = (nodes[i].lon - centerLon) * METRES_PER_DEGREE * lonScale;
-        double y = -(nodes[i].lat - centerLat) * METRES_PER_DEGREE;   // minus bc screen y goes down
-        positions[i].x = (float) x;
-        positions[i].y = (float) y;
+        positions[i] = projectPoint(nodes[i].lat, nodes[i].lon, centerLat, centerLon);
     }
 
     return positions;
+}
+
+Vector2 *projectShapes(ShapePoint *shapes, int shapeCount, Node *nodes, int nodeCount) {
+    if (shapes == nullptr || shapeCount < 1) {
+        return nullptr;
+    }
+
+    double centerLat = 0.0;
+    double centerLon = 0.0;
+    findMapCenter(nodes, nodeCount, centerLat, centerLon);
+
+    Vector2 *shapePositions = new Vector2[shapeCount];   // freed in main
+    for (int i = 0; i < shapeCount; i++) {
+        shapePositions[i] = projectPoint(shapes[i].lat, shapes[i].lon, centerLat, centerLon);
+    }
+
+    return shapePositions;
 }
 
 Camera2D makeFitCamera(Vector2 *positions, int nodeCount, int screenWidth, int screenHeight) {
@@ -94,9 +123,50 @@ void updateCamera(Camera2D &camera) {
     }
 }
 
-void drawRoads(Vector2 *positions, Edge *edges, int edgeCount) {
-    Color roadColor = {120, 130, 150, 255};
-    for (int i = 0; i < edgeCount; i++) {
-        DrawLineV(positions[edges[i].from], positions[edges[i].to], roadColor);
+const Color ROAD_COLORS[5] = {
+    {255, 160, 60, 255},   // 0: motorway / trunk
+    {240, 210, 90, 255},   // 1: primary
+    {190, 195, 210, 255},  // 2: secondary
+    {140, 150, 170, 255},  // 3: tertiary
+    {70, 75, 90, 255}      // 4: other
+};
+const float ROAD_WIDTHS[5] = {4.0f, 3.0f, 2.0f, 1.5f, 1.0f};
+
+void drawRoadSegment(Vector2 start, Vector2 end, int roadClass, float worldWidth, Color color) {
+    if (roadClass == 4) {
+        DrawLineV(start, end, color);
+    } else {
+        DrawLineEx(start, end, worldWidth, color);
+    }
+}
+
+void drawRoads(Vector2 *positions, Vector2 *shapePositions, Edge *edges, int edgeCount, float zoom) {
+    // draw small roads first so bigger roads sit on top
+    for (int roadClass = 4; roadClass >= 0; roadClass--) {
+        Color color = ROAD_COLORS[roadClass];
+        // widths are in screen pixels, divide by zoom to convert to world metres inside BeginMode2D
+        float worldWidth = ROAD_WIDTHS[roadClass] / zoom;
+
+        for (int i = 0; i < edgeCount; i++) {
+            int edgeClass = edges[i].roadClass;
+            if (edgeClass < 0 || edgeClass > 4) {
+                edgeClass = 4;
+            }
+            if (edgeClass != roadClass) {
+                continue;
+            }
+
+            Vector2 prev = positions[edges[i].from];
+            if (shapePositions != nullptr) {
+                int first = edges[i].firstShapePoint;
+                int count = edges[i].shapePointCount;
+                for (int j = 0; j < count; j++) {
+                    Vector2 next = shapePositions[first + j];
+                    drawRoadSegment(prev, next, roadClass, worldWidth, color);
+                    prev = next;
+                }
+            }
+            drawRoadSegment(prev, positions[edges[i].to], roadClass, worldWidth, color);
+        }
     }
 }

@@ -14,6 +14,15 @@ struct Edge {
     int from;
     int to;
     float length;
+    int roadClass;
+    int firstShapePoint;
+    int shapePointCount;
+};
+
+struct ShapePoint {
+    int edgeRow;
+    double lat;
+    double lon;
 };
 
 #endif //RIDESIM_MAPTYPES_H

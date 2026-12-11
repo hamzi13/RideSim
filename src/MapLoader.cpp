@@ -65,7 +65,7 @@ int findNodeIndex(Node *nodes, int nodeCount, long long osmId) {
     return -1;
 }
 
-// file columns: u, v, length  (u and v are osm ids)
+// file columns: u, v, length, roadClass  (u and v are osm ids)
 // we store array indexes instead of osm ids so later we can just do nodes[edge.from]
 Edge *loadEdges(const char *path, int &count, Node *nodes, int nodeCount) {
     int rowCount = countLines(path) - 1;
@@ -97,6 +97,12 @@ Edge *loadEdges(const char *path, int &count, Node *nodes, int nodeCount) {
         std::getline(ss, piece, ',');
         float length = std::stof(piece);
 
+        // older csvs only have 3 columns, fall back to class 4
+        int roadClass = 4;
+        if (std::getline(ss, piece, ',') && !piece.empty()) {
+            roadClass = std::stoi(piece);
+        }
+
         int fromIndex = findNodeIndex(nodes, nodeCount, fromId);
         int toIndex = findNodeIndex(nodes, nodeCount, toId);
 
@@ -109,6 +115,9 @@ Edge *loadEdges(const char *path, int &count, Node *nodes, int nodeCount) {
         edges[loaded].from = fromIndex;
         edges[loaded].to = toIndex;
         edges[loaded].length = length;
+        edges[loaded].roadClass = roadClass;
+        edges[loaded].firstShapePoint = 0;
+        edges[loaded].shapePointCount = 0;
         loaded++;
     }
 
@@ -118,4 +127,56 @@ Edge *loadEdges(const char *path, int &count, Node *nodes, int nodeCount) {
 
     count = loaded;
     return edges;
+}
+
+// file columns: edge, lat, lon
+ShapePoint *loadShapes(const char *path, int &count) {
+    int rowCount = countLines(path) - 1;   // -1 for header
+    if (rowCount < 1) {
+        count = 0;
+        return nullptr;
+    }
+
+    ShapePoint *shapes = new ShapePoint[rowCount];   // freed in main
+
+    std::ifstream file(path);
+    std::string line;
+    std::getline(file, line);   // skip header
+
+    for (int i = 0; i < rowCount; i++) {
+        std::getline(file, line);
+        std::stringstream ss(line);
+        std::string piece;
+
+        std::getline(ss, piece, ',');
+        shapes[i].edgeRow = std::stoi(piece);
+
+        std::getline(ss, piece, ',');
+        shapes[i].lat = std::stod(piece);
+
+        std::getline(ss, piece, ',');
+        shapes[i].lon = std::stod(piece);
+    }
+
+    count = rowCount;
+    return shapes;
+}
+
+// shapes.csv rows are grouped by edge, so each edge just stores its first index and count
+void linkShapes(Edge *edges, int edgeCount, ShapePoint *shapes, int shapeCount) {
+    if (shapes == nullptr || shapeCount < 1) {
+        return;
+    }
+
+    for (int i = 0; i < shapeCount; i++) {
+        int edgeIndex = shapes[i].edgeRow;
+        if (edgeIndex < 0 || edgeIndex >= edgeCount) {
+            continue;
+        }
+
+        if (edges[edgeIndex].shapePointCount == 0) {
+            edges[edgeIndex].firstShapePoint = i;
+        }
+        edges[edgeIndex].shapePointCount++;
+    }
 }
