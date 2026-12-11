@@ -39,13 +39,34 @@ def road_class(highway):
         return 4
 
 
+def orient_coords(coords, u_pos, v_pos):
+    # coords are (lon, lat); flip if the geometry starts at v instead of u
+    first_x = coords[0][0]
+    first_y = coords[0][1]
+
+    dx_u = first_x - u_pos[0]
+    dy_u = first_y - u_pos[1]
+    dist_u = dx_u * dx_u + dy_u * dy_u
+
+    dx_v = first_x - v_pos[0]
+    dy_v = first_y - v_pos[1]
+    dist_v = dx_v * dx_v + dy_v * dy_v
+
+    if dist_v < dist_u:
+        coords.reverse()
+        return coords, True
+    return coords, False
+
+
 if AREA == "giki":
     G = ox.graph_from_point((34.069, 72.644), dist=4000, network_type="drive")
     nodes_file = "data/giki/nodes.csv"
     edges_file = "data/giki/edges.csv"
+    shapes_file = "data/giki/shapes.csv"
 else:
     nodes_file = "data/karachi/nodes.csv"
     edges_file = "data/karachi/edges.csv"
+    shapes_file = "data/karachi/shapes.csv"
 
     # timeout goes into the overpass query, so only bump it for karachi (giki cache used the default)
     ox.settings.requests_timeout = 600
@@ -78,7 +99,33 @@ for highway in edges["highway"]:
 edges["roadClass"] = road_classes
 
 nodes[["y", "x"]].to_csv(nodes_file)
-edges.reset_index()[["u", "v", "length", "roadClass"]].to_csv(edges_file, index=False)
+edges_table = edges.reset_index()
+edges_table[["u", "v", "length", "roadClass"]].to_csv(edges_file, index=False)
+
+# dict of node (lon, lat) so we don't hit pandas .loc for every edge
+node_pos = {}
+for osmid, lon, lat in zip(nodes.index, nodes["x"], nodes["y"]):
+    node_pos[osmid] = (lon, lat)
+
+shape_points = 0
+reversed_count = 0
+with open(shapes_file, "w") as shapes_out:
+    shapes_out.write("edge,lat,lon\n")
+    edge_index = 0
+    for u, v, geom in zip(edges_table["u"], edges_table["v"], edges_table["geometry"]):
+        if geom is not None:
+            coords = list(geom.coords)
+            # skip first and last coords (those are already the u and v nodes)
+            if len(coords) > 2:
+                coords, was_reversed = orient_coords(coords, node_pos[u], node_pos[v])
+                if was_reversed:
+                    reversed_count = reversed_count + 1
+                for point in coords[1:-1]:
+                    lat = round(point[1], 6)
+                    lon = round(point[0], 6)
+                    shapes_out.write(f"{edge_index},{lat},{lon}\n")
+                    shape_points = shape_points + 1
+        edge_index = edge_index + 1
 
 print(len(nodes), "nodes,", len(edges), "edges")
 
@@ -87,3 +134,5 @@ for level in road_classes:
     counts[level] = counts[level] + 1
 for level in range(5):
     print("class", level, ":", counts[level])
+
+print(shape_points, "shape points,", reversed_count, "edges reversed")
