@@ -8,7 +8,7 @@ import osmnx as ox
 ox.settings.use_cache = True
 
 # which map to export: "giki" or "karachi"
-AREA = "giki"
+AREA = "karachi"
 
 
 def road_class(highway):
@@ -58,8 +58,14 @@ def orient_coords(coords, u_pos, v_pos):
     return coords, False
 
 
+def download_graph(area):
+    if area == "giki":
+        return ox.graph_from_point((34.069, 72.644), dist=4000, network_type="drive_service")
+    else:
+        return ox.graph_from_place("Karachi, Pakistan", network_type="drive_service")
+
+
 if AREA == "giki":
-    G = ox.graph_from_point((34.069, 72.644), dist=4000, network_type="drive")
     nodes_file = "data/giki/nodes.csv"
     edges_file = "data/giki/edges.csv"
     shapes_file = "data/giki/shapes.csv"
@@ -70,26 +76,28 @@ else:
 
     # timeout goes into the overpass query, so only bump it for karachi (giki cache used the default)
     ox.settings.requests_timeout = 600
+    # osmnx skips access=private roads by default, we want gated societies too (still skip access=no)
+    ox.settings.default_access = '["access"!~"no"]'
 
-    # overpass server is often overloaded, so keep retrying with longer waits
-    G = None
-    wait = 60
-    for attempt in range(1, 11):
-        print("Attempt", attempt, "- downloading Karachi (finished chunks load from cache)...")
-        try:
-            G = ox.graph_from_place("Karachi, Pakistan", network_type="drive")
-            break
-        except Exception as error:
-            print("Server problem:", str(error)[:150])
-            print("Waiting", wait, "seconds before retrying...")
-            time.sleep(wait)
-            wait = wait * 2
-            if wait > 600:
-                wait = 600
+# overpass server is often overloaded, so keep retrying with longer waits
+G = None
+wait = 60
+for attempt in range(1, 11):
+    print("Attempt", attempt, "- downloading", AREA, "(finished chunks load from cache)...")
+    try:
+        G = download_graph(AREA)
+        break
+    except Exception as error:
+        print("Server problem:", str(error)[:150])
+        print("Waiting", wait, "seconds before retrying...")
+        time.sleep(wait)
+        wait = wait * 2
+        if wait > 600:
+            wait = 600
 
-    if G is None:
-        print("Gave up after 10 attempts. Try again later, cached chunks are kept.")
-        exit()
+if G is None:
+    print("Gave up after 10 attempts. Try again later, cached chunks are kept.")
+    exit()
 
 nodes, edges = ox.graph_to_gdfs(G)
 
