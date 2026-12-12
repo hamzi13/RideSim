@@ -65,64 +65,6 @@ Vector2 *projectShapes(ShapePoint *shapes, int shapeCount, Node *nodes, int node
     return shapePositions;
 }
 
-Camera2D makeFitCamera(Vector2 *positions, int nodeCount, int screenWidth, int screenHeight) {
-    float minX = positions[0].x;
-    float maxX = positions[0].x;
-    float minY = positions[0].y;
-    float maxY = positions[0].y;
-    for (int i = 1; i < nodeCount; i++) {
-        if (positions[i].x < minX) minX = positions[i].x;
-        if (positions[i].x > maxX) maxX = positions[i].x;
-        if (positions[i].y < minY) minY = positions[i].y;
-        if (positions[i].y > maxY) maxY = positions[i].y;
-    }
-    float mapWidth = maxX - minX;
-    float mapHeight = maxY - minY;
-
-    // pick the smaller zoom so the whole map fits, 0.9 leaves some margin
-    float zoom = (screenWidth * 0.9f) / mapWidth;
-    float zoomForHeight = (screenHeight * 0.9f) / mapHeight;
-    if (zoomForHeight < zoom) {
-        zoom = zoomForHeight;
-    }
-
-    Camera2D camera = {0};
-    camera.offset.x = screenWidth / 2.0f;
-    camera.offset.y = screenHeight / 2.0f;
-    camera.target.x = (minX + maxX) / 2.0f;
-    camera.target.y = (minY + maxY) / 2.0f;
-    camera.rotation = 0.0f;
-    camera.zoom = zoom;
-    return camera;
-}
-
-void updateCamera(Camera2D &camera) {
-    // drag to pan
-    if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-        Vector2 delta = GetMouseDelta();
-        camera.target.x -= delta.x / camera.zoom;
-        camera.target.y -= delta.y / camera.zoom;
-    }
-
-    // scroll to zoom, towards wherever the mouse is
-    float wheel = GetMouseWheelMove();
-    if (wheel != 0) {
-        Vector2 mouseScreen = GetMousePosition();
-        Vector2 mouseWorld = GetScreenToWorld2D(mouseScreen, camera);
-        camera.offset = mouseScreen;
-        camera.target = mouseWorld;
-
-        if (wheel > 0) {
-            camera.zoom = camera.zoom * 1.15f;
-        } else {
-            camera.zoom = camera.zoom / 1.15f;
-        }
-
-        if (camera.zoom < 0.0005f) camera.zoom = 0.0005f;
-        if (camera.zoom > 50.0f) camera.zoom = 50.0f;
-    }
-}
-
 const Color ROAD_COLORS[5] = {
     {255, 160, 60, 255},   // 0: motorway / trunk
     {240, 210, 90, 255},   // 1: primary
@@ -131,6 +73,7 @@ const Color ROAD_COLORS[5] = {
     {70, 75, 90, 255}      // 4: other
 };
 const float ROAD_WIDTHS[5] = {4.0f, 3.0f, 2.0f, 1.5f, 1.0f};
+const float MIN_ZOOM_SMALL_ROADS = 0.05f;
 
 void drawRoadSegment(Vector2 start, Vector2 end, int roadClass, float worldWidth, Color color) {
     if (roadClass == 4) {
@@ -140,12 +83,57 @@ void drawRoadSegment(Vector2 start, Vector2 end, int roadClass, float worldWidth
     }
 }
 
-void drawRoads(Vector2 *positions, Vector2 *shapePositions, Edge *edges, int edgeCount, float zoom) {
+bool edgeIsVisible(Vector2* positions, Vector2* shapePositions, const Edge& edge, float minX, float minY, float maxX, float maxY) {
+    Vector2 start = positions[edge.from];
+    float edgeMinX = start.x;
+    float edgeMaxX = start.x;
+    float edgeMinY = start.y;
+    float edgeMaxY = start.y;
+
+    // include bend points too so a long curvy road bulging into view still gets drawn
+    if (shapePositions != nullptr) {
+        int first = edge.firstShapePoint;
+        int count = edge.shapePointCount;
+        for (int j = 0; j < count; j++) {
+            Vector2 point = shapePositions[first + j];
+            if (point.x < edgeMinX) edgeMinX = point.x;
+            if (point.x > edgeMaxX) edgeMaxX = point.x;
+            if (point.y < edgeMinY) edgeMinY = point.y;
+            if (point.y > edgeMaxY) edgeMaxY = point.y;
+        }
+    }
+
+    Vector2 end = positions[edge.to];
+    if (end.x < edgeMinX) edgeMinX = end.x;
+    if (end.x > edgeMaxX) edgeMaxX = end.x;
+    if (end.y < edgeMinY) edgeMinY = end.y;
+    if (end.y > edgeMaxY) edgeMaxY = end.y;
+
+    if (edgeMaxX < minX) return false;
+    if (edgeMinX > maxX) return false;
+    if (edgeMaxY < minY) return false;
+    if (edgeMinY > maxY) return false;
+    return true;
+}
+
+void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, Camera2D camera, int screenWidth, int screenHeight) {
+    Vector2 topLeft = GetScreenToWorld2D({0.0f, 0.0f}, camera);
+    Vector2 bottomRight = GetScreenToWorld2D({(float) screenWidth, (float) screenHeight}, camera);
+    float minX = topLeft.x;
+    float minY = topLeft.y;
+    float maxX = bottomRight.x;
+    float maxY = bottomRight.y;
+
     // draw small roads first so bigger roads sit on top
     for (int roadClass = 4; roadClass >= 0; roadClass--) {
+        // at city zoom a street is smaller than a pixel anyway
+        if (roadClass == 4 && camera.zoom < MIN_ZOOM_SMALL_ROADS) {
+            continue;
+        }
+
         Color color = ROAD_COLORS[roadClass];
         // widths are in screen pixels, divide by zoom to convert to world metres inside BeginMode2D
-        float worldWidth = ROAD_WIDTHS[roadClass] / zoom;
+        float worldWidth = ROAD_WIDTHS[roadClass] / camera.zoom;
 
         for (int i = 0; i < edgeCount; i++) {
             int edgeClass = edges[i].roadClass;
@@ -153,6 +141,9 @@ void drawRoads(Vector2 *positions, Vector2 *shapePositions, Edge *edges, int edg
                 edgeClass = 4;
             }
             if (edgeClass != roadClass) {
+                continue;
+            }
+            if (!edgeIsVisible(positions, shapePositions, edges[i], minX, minY, maxX, maxY)) {
                 continue;
             }
 

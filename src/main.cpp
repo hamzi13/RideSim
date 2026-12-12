@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "MapLoader.h"
 #include "Renderer.h"
+#include "CameraControl.h"
 #include <iostream>
 #include <chrono>
 
@@ -63,27 +64,63 @@ int main() {
     Vector2* positions = projectNodes(nodes, nodeCount);
     Vector2* shapePositions = projectShapes(shapes, shapeCount, nodes, nodeCount);
 
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE);
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "RideSim");
+    SetWindowMinSize(640, 360);
     SetTargetFPS(60);
 
-    Camera2D camera = makeFitCamera(positions, nodeCount, SCREEN_WIDTH, SCREEN_HEIGHT);
+    Camera2D camera = makeFitCamera(positions, nodeCount, GetScreenWidth(), GetScreenHeight());
+    RenderTexture2D mapTexture = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());   // unloaded on resize and before CloseWindow
+    bool mapNeedsRedraw = true;
+    Camera2D lastCamera = camera;
 
     while (!WindowShouldClose()) {
+        // smoother on Windows than ToggleFullscreen, which switches the monitor resolution
+        if (IsKeyPressed(KEY_F11)) {
+            ToggleBorderlessWindowed();
+        }
+
         updateCamera(camera);
+
+        int screenWidth = GetScreenWidth();
+        int screenHeight = GetScreenHeight();
+
+        // skip texture work when minimized, 0x0 makes an invalid texture
+        if (screenWidth > 0 && screenHeight > 0) {
+            if (mapTexture.texture.width != screenWidth || mapTexture.texture.height != screenHeight) {
+                UnloadRenderTexture(mapTexture);
+                mapTexture = LoadRenderTexture(screenWidth, screenHeight);   // unloaded on resize and before CloseWindow
+                mapNeedsRedraw = true;
+            }
+
+            if (cameraChanged(camera, lastCamera)) {
+                mapNeedsRedraw = true;
+            }
+
+            if (mapNeedsRedraw) {
+                BeginTextureMode(mapTexture);
+                ClearBackground({15, 15, 20, 255});
+                BeginMode2D(camera);
+                drawRoads(positions, shapePositions, edges, edgeCount, camera, screenWidth, screenHeight);
+                EndMode2D();
+                EndTextureMode();
+                lastCamera = camera;
+                mapNeedsRedraw = false;
+            }
+        }
 
         BeginDrawing();
         ClearBackground({15, 15, 20, 255});
+        // render textures come out upside down, the minus height flips it
+        Rectangle source = {0.0f, 0.0f, (float) mapTexture.texture.width, -(float) mapTexture.texture.height};
+        DrawTextureRec(mapTexture.texture, source, {0.0f, 0.0f}, WHITE);
 
-        BeginMode2D(camera);
-        drawRoads(positions, shapePositions, edges, edgeCount, camera.zoom);
-        EndMode2D();
-
-        // drawn after EndMode2D so it stays fixed on screen
-        DrawText("Drag to pan, scroll to zoom", 20, 20, 20, RAYWHITE);
+        DrawText("Drag to pan, scroll to zoom, F11 fullscreen", 20, 20, 20, RAYWHITE);
         DrawFPS(20, 50);
         EndDrawing();
     }
 
+    UnloadRenderTexture(mapTexture);
     CloseWindow();
     delete[] shapePositions;
     delete[] positions;

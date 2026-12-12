@@ -16,10 +16,6 @@ Vector2* projectNodes(Node* nodes, int nodeCount);
 
 Vector2* projectShapes(ShapePoint* shapes, int shapeCount, Node* nodes, int nodeCount);
 
-Camera2D makeFitCamera(Vector2* positions, int nodeCount, int screenWidth, int screenHeight);
-
-void updateCamera(Camera2D& camera);
-
-void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, float zoom);
+void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, Camera2D camera, int screenWidth, int screenHeight);
 
 #endif //RIDESIM_RENDERER_H
