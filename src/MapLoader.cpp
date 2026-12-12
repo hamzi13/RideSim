@@ -55,7 +55,7 @@ Node *loadNodes(const char *path, int &count) {
     return nodes;
 }
 
-// linear search for now, our hash table replaces this later (baseline for benchmark)
+// linear search baseline we compare the hash table against
 int findNodeIndex(Node *nodes, int nodeCount, long long osmId) {
     for (int i = 0; i < nodeCount; i++) {
         if (nodes[i].osmId == osmId) {
@@ -65,9 +65,49 @@ int findNodeIndex(Node *nodes, int nodeCount, long long osmId) {
     return -1;
 }
 
+void buildNodeIndex(HashTable &nodeIndex, Node *nodes, int nodeCount) {
+    for (int i = 0; i < nodeCount; i++) {
+        nodeIndex.insert(nodes[i].osmId, i);
+    }
+}
+
+void buildStdIndex(std::unordered_map<long long, int> &stdIndex, Node *nodes, int nodeCount) {   // BASELINE
+    for (int i = 0; i < nodeCount; i++) {
+        stdIndex[nodes[i].osmId] = i;   // BASELINE
+    }
+}
+
+int findInStdMap(std::unordered_map<long long, int> &stdIndex, long long osmId) {   // BASELINE
+    std::unordered_map<long long, int>::iterator found = stdIndex.find(osmId);   // BASELINE
+    if (found == stdIndex.end()) {   // BASELINE
+        return -1;
+    }
+    return found->second;
+}
+
+int lookupNode(long long osmId, int lookupMode, Node *nodes, int nodeCount, HashTable &nodeIndex, std::unordered_map<long long, int> &stdIndex) {   // BASELINE
+    if (lookupMode == LOOKUP_LINEAR) {
+        return findNodeIndex(nodes, nodeCount, osmId);
+    } else if (lookupMode == LOOKUP_OUR_HASH) {
+        return nodeIndex.find(osmId);
+    } else {
+        return findInStdMap(stdIndex, osmId);   // BASELINE
+    }
+}
+
+const char *lookupModeName(int lookupMode) {
+    if (lookupMode == LOOKUP_LINEAR) {
+        return "linear search";
+    } else if (lookupMode == LOOKUP_OUR_HASH) {
+        return "our hash table";
+    } else {
+        return "std::unordered_map, BASELINE";   // BASELINE
+    }
+}
+
 // file columns: u, v, length, roadClass  (u and v are osm ids)
 // we store array indexes instead of osm ids so later we can just do nodes[edge.from]
-Edge *loadEdges(const char *path, int &count, Node *nodes, int nodeCount) {
+Edge *loadEdges(const char *path, int &count, Node *nodes, int nodeCount, HashTable &nodeIndex, std::unordered_map<long long, int> &stdIndex, int lookupMode) {   // BASELINE
     int rowCount = countLines(path) - 1;
     if (rowCount < 1) {
         count = 0;
@@ -107,8 +147,8 @@ Edge *loadEdges(const char *path, int &count, Node *nodes, int nodeCount) {
             roadClass = std::stoi(piece);
         }
 
-        int fromIndex = findNodeIndex(nodes, nodeCount, fromId);
-        int toIndex = findNodeIndex(nodes, nodeCount, toId);
+        int fromIndex = lookupNode(fromId, lookupMode, nodes, nodeCount, nodeIndex, stdIndex);   // BASELINE
+        int toIndex = lookupNode(toId, lookupMode, nodes, nodeCount, nodeIndex, stdIndex);   // BASELINE
 
         // road goes to a node we don't have, skip it
         if (fromIndex == -1 || toIndex == -1) {
