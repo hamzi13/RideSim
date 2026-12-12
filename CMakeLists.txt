@@ -15,5 +15,9 @@ add_executable(ridesim src/main.cpp
         src/Renderer.h
         src/CameraControl.cpp
         src/CameraControl.h
+        src/ds/HashTable.cpp
+        src/ds/HashTable.h
+        src/bench/LookupBenchmark.cpp
+        src/bench/LookupBenchmark.h
         src/MapTypes.h)
 target_link_libraries(ridesim raylib)
