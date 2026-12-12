@@ -2,11 +2,12 @@
 #include "MapLoader.h"
 #include "Renderer.h"
 #include <iostream>
+#include <chrono>
 
 const int SCREEN_WIDTH = 1280;
 const int SCREEN_HEIGHT = 720;
 
-const bool LOAD_KARACHI = false;
+const bool LOAD_KARACHI = true;
 
 int main() {
     const char* nodesPath = nullptr;
@@ -24,12 +25,20 @@ int main() {
 
     // nodes first, edges need them for the id lookup
     int nodeCount = 0;
+    std::chrono::high_resolution_clock::time_point nodesStart = std::chrono::high_resolution_clock::now();
     Node* nodes = loadNodes(nodesPath, nodeCount);
+    std::chrono::high_resolution_clock::time_point nodesEnd = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double, std::milli> nodesMs = nodesEnd - nodesStart;
     std::cout << "Loaded " << nodeCount << " nodes" << std::endl;
+    std::cout << "Loading nodes took " << nodesMs.count() << " ms" << std::endl;
 
     int edgeCount = 0;
+    std::chrono::high_resolution_clock::time_point edgesStart = std::chrono::high_resolution_clock::now();
     Edge* edges = loadEdges(edgesPath, edgeCount, nodes, nodeCount);
+    std::chrono::high_resolution_clock::time_point edgesEnd = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double, std::milli> edgesMs = edgesEnd - edgesStart;
     std::cout << "Loaded " << edgeCount << " edges" << std::endl;
+    std::cout << "Loading edges took " << edgesMs.count() << " ms (linear search lookup)" << std::endl;
 
     if (nodeCount < 1 || edgeCount < 1) {
         std::cout << "Map failed to load, check the data folder" << std::endl;

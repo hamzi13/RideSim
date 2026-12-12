@@ -84,6 +84,10 @@ Edge *loadEdges(const char *path, int &count, Node *nodes, int nodeCount) {
     int skipped = 0;
 
     for (int i = 0; i < rowCount; i++) {
+        if (i > 0 && i % 50000 == 0) {
+            std::cout << "  ..." << i << " edges" << std::endl;
+        }
+
         std::getline(file, line);
         std::stringstream ss(line);
         std::string piece;
