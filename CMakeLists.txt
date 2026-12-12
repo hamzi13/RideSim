@@ -13,5 +13,7 @@ add_executable(ridesim src/main.cpp
         src/MapLoader.h
         src/Renderer.cpp
         src/Renderer.h
+        src/CameraControl.cpp
+        src/CameraControl.h
         src/MapTypes.h)
 target_link_libraries(ridesim raylib)
