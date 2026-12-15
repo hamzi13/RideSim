@@ -3,6 +3,9 @@
 #include "Renderer.h"
 #include "CameraControl.h"
 #include "bench/LookupBenchmark.h"
+#include "graph/Graph.h"
+#include "graph/Dijkstra.h"
+#include "RoutePlanner.h"
 #include <iostream>
 #include <chrono>
 #include <unordered_map>   // BASELINE
@@ -13,6 +16,11 @@ const int SCREEN_HEIGHT = 720;
 const bool LOAD_KARACHI = false;
 const int LOOKUP_MODE = LOOKUP_OUR_HASH;   // LOOKUP_LINEAR / LOOKUP_OUR_HASH / LOOKUP_STD_MAP, for the benchmark
 const bool RUN_ALL_BENCHMARKS = false;   // true = time all 3 lookup methods at startup (linear takes ~1 min on karachi)
+
+// GIKI test pairs, answers checked with a python dijkstra on the csvs
+const long long TEST_START_ID = 2279796208;
+const long long TEST_FAR_ID = 2279796553;
+const long long TEST_MID_ID = 10963802891;
 
 int main() {
     const char* nodesPath = nullptr;
@@ -90,6 +98,29 @@ int main() {
         }
     }
 
+    Graph graph(nodeCount);   // destructor frees all adjacency nodes when main ends
+    std::chrono::high_resolution_clock::time_point graphStart = std::chrono::high_resolution_clock::now();
+    buildGraph(graph, edges, edgeCount);
+    std::chrono::high_resolution_clock::time_point graphEnd = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double, std::milli> graphMs = graphEnd - graphStart;
+    std::cout << "Built graph in " << graphMs.count() << " ms" << std::endl;
+
+    int testStart = lookupNode(TEST_START_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
+    int testFar = lookupNode(TEST_FAR_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
+    int testMid = lookupNode(TEST_MID_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
+    if (testStart == -1 || testFar == -1 || testMid == -1) {
+        std::cout << "Test nodes aren't in this map, skipping Dijkstra test" << std::endl;
+    } else {
+        runDijkstraTest(graph, edges, nodeCount, testStart, testFar);
+        runDijkstraTest(graph, edges, nodeCount, testStart, testMid);
+    }
+
+    double* routeDist = new double[nodeCount];       // freed at the end of main
+    int* routeParentEdge = new int[nodeCount];       // freed at the end of main
+    bool* routeVisited = new bool[nodeCount];        // freed at the end of main
+    RouteState route;
+    resetRoute(route);
+
     Vector2* positions = projectNodes(nodes, nodeCount);
     Vector2* shapePositions = projectShapes(shapes, shapeCount, nodes, nodeCount);
 
@@ -110,6 +141,12 @@ int main() {
         }
 
         updateCamera(camera);
+
+        if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+            Vector2 mouseWorld = GetScreenToWorld2D(GetMousePosition(), camera);
+            int clickedNode = findNearestNode(positions, nodeCount, mouseWorld);
+            pickRouteNode(route, clickedNode, graph, edges, routeDist, routeParentEdge, routeVisited);
+        }
 
         int screenWidth = GetScreenWidth();
         int screenHeight = GetScreenHeight();
@@ -144,13 +181,25 @@ int main() {
         Rectangle source = {0.0f, 0.0f, (float) mapTexture.texture.width, -(float) mapTexture.texture.height};
         DrawTextureRec(mapTexture.texture, source, {0.0f, 0.0f}, WHITE);
 
-        DrawText("Drag to pan, scroll to zoom, F11 fullscreen", 20, 20, 20, RAYWHITE);
+        // the route goes on top of the cached map texture every frame, so the map itself doesn't need a redraw
+        BeginMode2D(camera);
+        if (route.found) {
+            drawRoute(positions, shapePositions, edges, edgeCount, routeParentEdge, route.startNode, route.endNode, camera);
+        }
+        drawRouteMarkers(positions, route.startNode, route.endNode, camera);
+        EndMode2D();
+
+        DrawText("Drag to pan, scroll to zoom, right-click to pick start/end, F11 fullscreen", 20, 20, 20, RAYWHITE);
         DrawFPS(20, 50);
+        drawRouteInfo(route, 20, 80);
         EndDrawing();
     }
 
     UnloadRenderTexture(mapTexture);
     CloseWindow();
+    delete[] routeVisited;
+    delete[] routeParentEdge;
+    delete[] routeDist;
     delete[] shapePositions;
     delete[] positions;
     delete[] shapes;
