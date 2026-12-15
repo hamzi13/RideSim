@@ -15,8 +15,16 @@ add_executable(ridesim src/main.cpp
         src/Renderer.h
         src/CameraControl.cpp
         src/CameraControl.h
+        src/RoutePlanner.cpp
+        src/RoutePlanner.h
         src/ds/HashTable.cpp
         src/ds/HashTable.h
+        src/ds/MinHeap.cpp
+        src/ds/MinHeap.h
+        src/graph/Graph.cpp
+        src/graph/Graph.h
+        src/graph/Dijkstra.cpp
+        src/graph/Dijkstra.h
         src/bench/LookupBenchmark.cpp
         src/bench/LookupBenchmark.h
         src/MapTypes.h)
