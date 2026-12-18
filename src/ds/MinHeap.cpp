@@ -38,6 +38,11 @@ HeapItem MinHeap::pop() {
     return top;
 }
 
+void MinHeap::clear() {
+    // keep the array so a new route reuses it
+    size = 0;
+}
+
 bool MinHeap::isEmpty() {
     return size == 0;
 }
