@@ -6,6 +6,7 @@
 #include "graph/Graph.h"
 #include "graph/Dijkstra.h"
 #include "RoutePlanner.h"
+#include "RouteDraw.h"
 #include <iostream>
 #include <chrono>
 #include <unordered_map>   // BASELINE
@@ -13,7 +14,7 @@
 const int SCREEN_WIDTH = 1280;
 const int SCREEN_HEIGHT = 720;
 
-const bool LOAD_KARACHI = false;
+const bool LOAD_KARACHI = true;
 const int LOOKUP_MODE = LOOKUP_OUR_HASH;   // LOOKUP_LINEAR / LOOKUP_OUR_HASH / LOOKUP_STD_MAP, for the benchmark
 const bool RUN_ALL_BENCHMARKS = false;   // true = time all 3 lookup methods at startup (linear takes ~1 min on karachi)
 
@@ -131,6 +132,7 @@ int main() {
 
     Camera2D camera = makeFitCamera(positions, nodeCount, GetScreenWidth(), GetScreenHeight());
     RenderTexture2D mapTexture = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());   // unloaded on resize and before CloseWindow
+    RenderTexture2D searchTexture = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());   // unloaded on resize and before CloseWindow
     bool mapNeedsRedraw = true;
     Camera2D lastCamera = camera;
 
@@ -148,6 +150,8 @@ int main() {
             pickRouteNode(route, clickedNode, graph, edges, routeDist, routeParentEdge, routeVisited);
         }
 
+        updateRoute(route, graph, edges);
+
         int screenWidth = GetScreenWidth();
         int screenHeight = GetScreenHeight();
 
@@ -156,6 +160,8 @@ int main() {
             if (mapTexture.texture.width != screenWidth || mapTexture.texture.height != screenHeight) {
                 UnloadRenderTexture(mapTexture);
                 mapTexture = LoadRenderTexture(screenWidth, screenHeight);   // unloaded on resize and before CloseWindow
+                UnloadRenderTexture(searchTexture);
+                searchTexture = LoadRenderTexture(screenWidth, screenHeight);   // unloaded on resize and before CloseWindow
                 mapNeedsRedraw = true;
             }
 
@@ -163,6 +169,7 @@ int main() {
                 mapNeedsRedraw = true;
             }
 
+            bool mapWasRedrawn = false;
             if (mapNeedsRedraw) {
                 BeginTextureMode(mapTexture);
                 ClearBackground({15, 15, 20, 255});
@@ -172,6 +179,20 @@ int main() {
                 EndTextureMode();
                 lastCamera = camera;
                 mapNeedsRedraw = false;
+                mapWasRedrawn = true;
+            }
+
+            if (route.searchChanged || mapWasRedrawn) {
+                BeginTextureMode(searchTexture);
+                ClearBackground(BLANK);   // transparent, so the map shows through
+                // the arrays only hold real data once a run has started
+                if (route.endNode != -1) {
+                    BeginMode2D(camera);
+                    drawSearch(positions, shapePositions, edges, nodeCount, routeDist, routeParentEdge, routeVisited, camera, screenWidth, screenHeight);
+                    EndMode2D();
+                }
+                EndTextureMode();
+                route.searchChanged = false;
             }
         }
 
@@ -180,11 +201,12 @@ int main() {
         // render textures come out upside down, the minus height flips it
         Rectangle source = {0.0f, 0.0f, (float) mapTexture.texture.width, -(float) mapTexture.texture.height};
         DrawTextureRec(mapTexture.texture, source, {0.0f, 0.0f}, WHITE);
+        DrawTextureRec(searchTexture.texture, source, {0.0f, 0.0f}, WHITE);
 
         // the route goes on top of the cached map texture every frame, so the map itself doesn't need a redraw
         BeginMode2D(camera);
         if (route.found) {
-            drawRoute(positions, shapePositions, edges, edgeCount, routeParentEdge, route.startNode, route.endNode, camera);
+            drawRoute(positions, shapePositions, edges, route.pathEdges, route.shownPathEdges, camera);
         }
         drawRouteMarkers(positions, route.startNode, route.endNode, camera);
         EndMode2D();
@@ -195,8 +217,10 @@ int main() {
         EndDrawing();
     }
 
+    UnloadRenderTexture(searchTexture);
     UnloadRenderTexture(mapTexture);
     CloseWindow();
+    resetRoute(route);   // frees the path array
     delete[] routeVisited;
     delete[] routeParentEdge;
     delete[] routeDist;

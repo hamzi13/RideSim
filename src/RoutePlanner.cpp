@@ -4,14 +4,24 @@
 #include <string>
 #include <chrono>
 
+// the bigger the explored area, the faster it goes; bigger number = slower animation
+const int SPEED_DIVISOR = 60;
+const int PATH_GROW_FRAMES = 60;   // about 1 second
+
 void resetRoute(RouteState& route) {
+    delete[] route.pathEdges;
+    route.pathEdges = nullptr;
     route.startNode = -1;
     route.endNode = -1;
+    route.exploring = false;
+    route.searchChanged = true;
     route.found = false;
     route.distance = 0.0;
     route.roadCount = 0;
     route.visitedCount = 0;
     route.timeMs = 0.0;
+    route.pathCount = 0;
+    route.shownPathEdges = 0;
 }
 
 // brute force over all nodes; the KD-tree replaces this later and this becomes its baseline
@@ -52,24 +62,51 @@ void pickRouteNode(RouteState& route, int node, Graph& graph, Edge* edges, doubl
     }
 
     route.endNode = node;
+    startDijkstra(route.run, graph, route.startNode, route.endNode, dist, parentEdge, visited);
+    route.searchChanged = true;
+    route.exploring = true;
+    route.timeMs = 0.0;
+}
 
-    std::chrono::high_resolution_clock::time_point startTime = std::chrono::high_resolution_clock::now();
-    int visitedCount = dijkstra(graph, edges, route.startNode, route.endNode, dist, parentEdge, visited);
-    std::chrono::high_resolution_clock::time_point endTime = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double, std::milli> elapsedMs = endTime - startTime;
+void updateRoute(RouteState& route, Graph& graph, Edge* edges) {
+    if (route.exploring) {
+        int popsThisFrame = 1 + route.run.visitedCount / SPEED_DIVISOR;
 
-    if (dist[route.endNode] < NO_DISTANCE) {
-        route.found = true;
-        route.distance = dist[route.endNode];
-        route.roadCount = countPathEdges(edges, parentEdge, route.startNode, route.endNode);
-        route.visitedCount = visitedCount;
-        route.timeMs = elapsedMs.count();
-        std::cout << "Route " << route.startNode << " -> " << route.endNode << ": "
-                  << route.distance << " m, " << route.roadCount << " roads, "
-                  << route.visitedCount << " nodes visited, " << route.timeMs << " ms" << std::endl;
-    } else {
-        route.found = false;
-        std::cout << "Route " << route.startNode << " -> " << route.endNode << ": no route" << std::endl;
+        // only the pops are timed, not the drawing
+        std::chrono::high_resolution_clock::time_point startTime = std::chrono::high_resolution_clock::now();
+        for (int i = 0; i < popsThisFrame && !route.run.finished; i++) {
+            stepDijkstra(route.run, graph, edges);
+        }
+        std::chrono::high_resolution_clock::time_point endTime = std::chrono::high_resolution_clock::now();
+        std::chrono::duration<double, std::milli> elapsedMs = endTime - startTime;
+        route.timeMs += elapsedMs.count();
+
+        route.visitedCount = route.run.visitedCount;
+        route.searchChanged = true;
+
+        if (route.run.finished) {
+            route.exploring = false;
+            if (route.run.dist[route.endNode] < NO_DISTANCE) {
+                route.found = true;
+                route.distance = route.run.dist[route.endNode];
+                route.pathEdges = buildPath(edges, route.run.parentEdge, route.startNode, route.endNode, route.pathCount);
+                route.roadCount = route.pathCount;
+                route.shownPathEdges = 0;
+                std::cout << "Route " << route.startNode << " -> " << route.endNode << ": "
+                          << route.distance << " m, " << route.roadCount << " roads, "
+                          << route.visitedCount << " nodes visited, " << route.timeMs << " ms" << std::endl;
+            } else {
+                route.found = false;
+                std::cout << "Route " << route.startNode << " -> " << route.endNode << ": no route" << std::endl;
+            }
+        }
+    }
+
+    if (route.found && route.shownPathEdges < route.pathCount) {
+        route.shownPathEdges += 1 + route.pathCount / PATH_GROW_FRAMES;
+        if (route.shownPathEdges > route.pathCount) {
+            route.shownPathEdges = route.pathCount;
+        }
     }
 }
 
@@ -79,6 +116,8 @@ void drawRouteInfo(RouteState& route, int x, int y) {
         ss << "Right-click a road to pick the start";
     } else if (route.endNode == -1) {
         ss << "Right-click a road to pick the end";
+    } else if (route.exploring) {
+        ss << "Exploring... " << route.visitedCount << " nodes visited, " << route.timeMs << " ms";
     } else if (route.found) {
         int metres = (int) (route.distance + 0.5);
         ss << "Route: " << metres << " m, " << route.roadCount << " roads, "
