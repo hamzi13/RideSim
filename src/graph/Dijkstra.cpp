@@ -1,66 +1,91 @@
 #include "Dijkstra.h"
-#include "../ds/MinHeap.h"
+#include "../ds/ArrayStack.h"
 #include <iostream>
 #include <chrono>
 
 const int MAX_PATH_EDGES = 1000000;
 
-int dijkstra(Graph& graph, Edge* edges, int start, int end, double* dist, int* parentEdge, bool* visited) {
+void startDijkstra(DijkstraRun& run, Graph& graph, int start, int end, double* dist, int* parentEdge, bool* visited) {
+    run.dist = dist;
+    run.parentEdge = parentEdge;
+    run.visited = visited;
+    run.start = start;
+    run.end = end;
+    run.visitedCount = 0;
+    run.finished = false;
+
     int nodeCount = graph.getNodeCount();
     for (int i = 0; i < nodeCount; i++) {
-        dist[i] = NO_DISTANCE;
-        parentEdge[i] = -1;
-        visited[i] = false;
+        run.dist[i] = NO_DISTANCE;
+        run.parentEdge[i] = -1;
+        run.visited[i] = false;
     }
+
+    run.heap.clear();
 
     if (start < 0 || start >= nodeCount) {
-        return 0;
+        run.finished = true;
+        return;
     }
 
-    dist[start] = 0.0;
+    run.dist[start] = 0.0;
+    run.heap.push(start, 0.0);
+}
 
-    MinHeap heap;   // destructor frees the heap array when dijkstra returns
-    heap.push(start, 0.0);
+void stepDijkstra(DijkstraRun& run, Graph& graph, Edge* edges) {
+    if (run.finished) {
+        return;
+    }
+    if (run.heap.isEmpty()) {
+        run.finished = true;
+        return;
+    }
 
-    int visitedCount = 0;
+    HeapItem top = run.heap.pop();
+    int current = top.id;
 
-    while (!heap.isEmpty()) {
-        HeapItem top = heap.pop();
-        int current = top.id;
+    // lazy dijkstra: skip stale copies of nodes we already settled
+    if (run.visited[current]) {
+        return;
+    }
 
-        // lazy dijkstra: skip stale copies of nodes we already settled
-        if (visited[current]) {
-            continue;
-        }
+    run.visited[current] = true;
+    run.visitedCount++;
 
-        visited[current] = true;
-        visitedCount++;
+    // distance to end is final once popped; end == -1 runs the whole map
+    if (current == run.end) {
+        run.finished = true;
+        return;
+    }
 
-        // distance to end is final once popped; end == -1 runs the whole map
-        if (current == end) {
-            break;
-        }
+    AdjNode* adjNode = graph.getAdjList(current);
+    while (adjNode != nullptr) {
+        int edgeIndex = adjNode->edgeIndex;
+        int neighbor = edges[edgeIndex].to;
+        double edgeLength = edges[edgeIndex].length;
 
-        AdjNode* adjNode = graph.getAdjList(current);
-        while (adjNode != nullptr) {
-            int edgeIndex = adjNode->edgeIndex;
-            int neighbor = edges[edgeIndex].to;
-            double edgeLength = edges[edgeIndex].length;
-
-            if (!visited[neighbor]) {
-                double newDistance = dist[current] + edgeLength;
-                if (newDistance < dist[neighbor]) {
-                    dist[neighbor] = newDistance;
-                    parentEdge[neighbor] = edgeIndex;
-                    heap.push(neighbor, newDistance);
-                }
+        if (!run.visited[neighbor]) {
+            double newDistance = run.dist[current] + edgeLength;
+            if (newDistance < run.dist[neighbor]) {
+                run.dist[neighbor] = newDistance;
+                run.parentEdge[neighbor] = edgeIndex;
+                run.heap.push(neighbor, newDistance);
             }
-
-            adjNode = adjNode->next;
         }
+
+        adjNode = adjNode->next;
+    }
+}
+
+int dijkstra(Graph& graph, Edge* edges, int start, int end, double* dist, int* parentEdge, bool* visited) {
+    DijkstraRun run;   // its heap frees itself when dijkstra returns
+    startDijkstra(run, graph, start, end, dist, parentEdge, visited);
+
+    while (!run.finished) {
+        stepDijkstra(run, graph, edges);
     }
 
-    return visitedCount;
+    return run.visitedCount;
 }
 
 int countPathEdges(Edge* edges, int* parentEdge, int start, int end) {
@@ -98,6 +123,43 @@ int countPathEdges(Edge* edges, int* parentEdge, int start, int end) {
     return count;
 }
 
+int* buildPath(Edge* edges, int* parentEdge, int start, int end, int& pathCount) {
+    pathCount = 0;
+
+    if (start < 0 || end < 0 || start == end || parentEdge[end] == -1) {
+        return nullptr;
+    }
+
+    // parentEdge gives the path backwards, popping flips it to start -> end
+    ArrayStack stack;
+    int current = end;
+    while (current != start) {
+        int edgeIndex = parentEdge[current];
+        if (edgeIndex == -1) {
+            return nullptr;
+        }
+
+        int previous = edges[edgeIndex].from;
+        if (previous == current) {
+            return nullptr;
+        }
+
+        stack.push(edgeIndex);
+        current = previous;
+        if (stack.getSize() > MAX_PATH_EDGES) {
+            return nullptr;
+        }
+    }
+
+    pathCount = stack.getSize();
+    int* path = new int[pathCount];   // freed by whoever calls buildPath
+    for (int i = 0; i < pathCount; i++) {
+        path[i] = stack.pop();
+    }
+
+    return path;
+}
+
 void runDijkstraTest(Graph& graph, Edge* edges, int nodeCount, int start, int end) {
     std::cout << "Dijkstra " << start << " -> " << end << ":" << std::endl;
     if (start < 0 || start >= nodeCount || end < 0 || end >= nodeCount) {
@@ -122,6 +184,15 @@ void runDijkstraTest(Graph& graph, Edge* edges, int nodeCount, int start, int en
         std::cout << "  Roads in path: " << roadCount << std::endl;
         std::cout << "  Nodes visited: " << visitedCount << std::endl;
         std::cout << "  Time: " << elapsedMs.count() << " ms" << std::endl;
+
+        int pathCount = 0;
+        int* path = buildPath(edges, parentEdge, start, end, pathCount);
+        if (pathCount > 0) {
+            std::cout << "  Path from stack: " << pathCount << " roads, node "
+                      << edges[path[0]].from << " -> node " << edges[path[pathCount - 1]].to
+                      << std::endl;
+        }
+        delete[] path;
     }
 
     delete[] visited;

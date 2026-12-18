@@ -17,6 +17,7 @@ public:
 
     void push(int id, double priority);
     HeapItem pop();
+    void clear();
     bool isEmpty();
     int getSize();
 
