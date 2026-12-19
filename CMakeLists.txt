@@ -63,5 +63,7 @@ add_executable(ridesim src/main.cpp
         src/bench/ClosureTest.h
         src/ui/Panels.cpp
         src/ui/Panels.h
+        src/io/SaveLoad.cpp
+        src/io/SaveLoad.h
         src/MapTypes.h)
 target_link_libraries(ridesim raylib imgui_lib)

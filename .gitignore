@@ -5,3 +5,6 @@ cache/
 course/
 *.docx
 ~$*
+saves/
+benchmarks/
+imgui.ini

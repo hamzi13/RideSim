@@ -8,4 +8,6 @@
 
 void runClosureTest(ClosureState& closures, Graph& graph, Edge* edges, int nodeCount, int start, int end, Vector2* positions);
 
+void runSaveLoadTest(ClosureState& closures, Graph& graph, Edge* edges, int nodeCount, int start, int end, Vector2* positions, const char* mapName);
+
 #endif //RIDESIM_CLOSURETEST_H

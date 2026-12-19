@@ -145,6 +145,24 @@ void drawClosureSection(ClosureState& closures, PanelRequests& requests) {
     drawWrappedText("Shift + right-click a road to close/reopen it");
 }
 
+void drawSaveLoadSection(PanelRequests& requests, std::string& fileStatus) {
+    if (!ImGui::CollapsingHeader("Save / Load", ImGuiTreeNodeFlags_DefaultOpen)) {
+        return;
+    }
+
+    if (ImGui::Button("Save (Ctrl+S)")) {
+        requests.save = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Load (Ctrl+L)")) {
+        requests.load = true;
+    }
+
+    if (!fileStatus.empty()) {
+        drawWrappedText(fileStatus);
+    }
+}
+
 void drawControlsSection() {
     if (!ImGui::CollapsingHeader("Controls", ImGuiTreeNodeFlags_DefaultOpen)) {
         return;
@@ -157,11 +175,13 @@ void drawControlsSection() {
     ImGui::TextUnformatted("F11 = fullscreen");
 }
 
-void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& requests) {
+void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& requests, std::string& fileStatus) {
     requests.switchAlgorithm = false;
     requests.undo = false;
     requests.redo = false;
     requests.nextStep = false;
+    requests.save = false;
+    requests.load = false;
 
     float screenWidth = (float) GetScreenWidth();
     float screenHeight = (float) GetScreenHeight();
@@ -173,6 +193,7 @@ void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& request
         drawRouteSection(route, requests);
         drawAnimationSection(route, requests);
         drawClosureSection(closures, requests);
+        drawSaveLoadSection(requests, fileStatus);
         drawControlsSection();
     }
     ImGui::End();

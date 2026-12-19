@@ -14,8 +14,10 @@
 #include "RoutePlanner.h"
 #include "RouteDraw.h"
 #include "ui/Panels.h"
+#include "io/SaveLoad.h"
 #include <iostream>
 #include <chrono>
+#include <string>
 #include <unordered_map>   // BASELINE
 
 const int SCREEN_WIDTH = 1280;
@@ -33,14 +35,20 @@ const long long TEST_FAR_ID = 2279796553;
 const long long TEST_MID_ID = 10963802891;
 
 int main() {
+    const char* mapName = nullptr;
+    const char* savePath = nullptr;
     const char* nodesPath = nullptr;
     const char* edgesPath = nullptr;
     const char* shapesPath = nullptr;
     if (LOAD_KARACHI) {
+        mapName = "karachi";
+        savePath = "saves/closures_karachi.txt";
         nodesPath = "data/karachi/nodes.csv";
         edgesPath = "data/karachi/edges.csv";
         shapesPath = "data/karachi/shapes.csv";
     } else {
+        mapName = "giki";
+        savePath = "saves/closures_giki.txt";
         nodesPath = "data/giki/nodes.csv";
         edgesPath = "data/giki/edges.csv";
         shapesPath = "data/giki/shapes.csv";
@@ -136,6 +144,7 @@ int main() {
         runDijkstraTest(graph, edges, nodeCount, testStart, testFar, positions);
         runDijkstraTest(graph, edges, nodeCount, testStart, testMid, positions);
         runClosureTest(closures, graph, edges, nodeCount, testStart, testMid, positions);
+        runSaveLoadTest(closures, graph, edges, nodeCount, testStart, testMid, positions, mapName);
     }
 
     double* routeDist = new double[nodeCount];       // freed at the end of main
@@ -160,7 +169,8 @@ int main() {
     RenderTexture2D searchTexture = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());   // unloaded on resize and before CloseWindow
     bool mapNeedsRedraw = true;
     Camera2D lastCamera = camera;
-    PanelRequests requests = {false, false, false, false};
+    PanelRequests requests = {false, false, false, false, false, false};
+    std::string fileStatus = "";
 
     while (!WindowShouldClose()) {
         // smoother on Windows than ToggleFullscreen, which switches the monitor resolution
@@ -210,6 +220,33 @@ int main() {
         if (roadsChanged) {
             mapNeedsRedraw = true;   // closed roads live in the map texture
             recalculateRoute(route, graph, positions, routeDist, routeParentEdge, routeVisited);
+        }
+
+        if ((ctrlDown && IsKeyPressed(KEY_S)) || requests.save) {
+            if (saveState(savePath, mapName, closures, route.startNode, route.endNode, route.useAStar)) {
+                fileStatus = "Saved";
+            } else {
+                fileStatus = "Save failed";
+            }
+        }
+        if ((ctrlDown && IsKeyPressed(KEY_L)) || requests.load) {
+            int savedStart = -1;
+            int savedEnd = -1;
+            bool savedUseAStar = false;
+            if (loadState(savePath, mapName, closures, graph, edges, savedStart, savedEnd, savedUseAStar)) {
+                mapNeedsRedraw = true;
+                route.useAStar = savedUseAStar;
+                resetRoute(route);
+                if (savedStart >= 0 && savedStart < nodeCount) {
+                    pickRouteNode(route, savedStart, graph, positions, routeDist, routeParentEdge, routeVisited);
+                    if (savedEnd >= 0 && savedEnd < nodeCount) {
+                        pickRouteNode(route, savedEnd, graph, positions, routeDist, routeParentEdge, routeVisited);
+                    }
+                }
+                fileStatus = "Loaded";
+            } else {
+                fileStatus = "Load failed (see console)";
+            }
         }
 
         updateRoute(route, graph, edges);
@@ -276,7 +313,7 @@ int main() {
         DrawFPS(20, 20);
 
         rlImGuiBegin();
-        drawPanel(route, closures, requests);
+        drawPanel(route, closures, requests, fileStatus);
         rlImGuiEnd();
         EndDrawing();
     }
