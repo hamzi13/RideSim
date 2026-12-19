@@ -9,6 +9,7 @@
 #include "bench/NearestBenchmark.h"
 #include "bench/ClosureTest.h"
 #include "bench/RouteBenchmark.h"
+#include "bench/Timing.h"
 #include "graph/Graph.h"
 #include "graph/Dijkstra.h"
 #include "RoadClosures.h"
@@ -29,6 +30,7 @@ const int LOOKUP_MODE = LOOKUP_OUR_HASH;   // LOOKUP_LINEAR / LOOKUP_OUR_HASH / 
 const bool RUN_ALL_BENCHMARKS = false;   // true = time all 3 lookup methods at startup (linear takes ~1 min on karachi)
 const bool RUN_ROUTE_BENCHMARK = false;   // true = run 100 pairs at startup
 const int NEAREST_TEST_QUERIES = 1000;
+const int NEAREST_TEST_QUERIES_BIG_MAP = 100;
 const float PICK_DISTANCE_PIXELS = 12.0f;
 
 // GIKI test pairs, answers checked with a python dijkstra on the csvs
@@ -37,6 +39,10 @@ const long long TEST_FAR_ID = 2279796553;
 const long long TEST_MID_ID = 10963802891;
 
 int main() {
+    StartupReport startup;
+    resetStartupReport(startup);
+    std::chrono::high_resolution_clock::time_point lap = timeNow();
+
     const char* mapName = nullptr;
     const char* savePath = nullptr;
     const char* nodesPath = nullptr;
@@ -58,38 +64,39 @@ int main() {
 
     // nodes first, edges need them for the id lookup
     int nodeCount = 0;
-    std::chrono::high_resolution_clock::time_point nodesStart = std::chrono::high_resolution_clock::now();
+    std::chrono::high_resolution_clock::time_point nodesStart = timeNow();
     Node* nodes = loadNodes(nodesPath, nodeCount);
-    std::chrono::high_resolution_clock::time_point nodesEnd = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double, std::milli> nodesMs = nodesEnd - nodesStart;
+    double nodesMs = msSince(nodesStart);
     std::cout << "Loaded " << nodeCount << " nodes" << std::endl;
-    std::cout << "Loading nodes took " << nodesMs.count() << " ms" << std::endl;
+    std::cout << "Loading nodes took " << nodesMs << " ms" << std::endl;
+    addStartupPhase(startup, "Load nodes", msSince(lap));
+    lap = timeNow();
 
     HashTable nodeIndex;   // destructor frees all nodes and buckets when main ends
     std::unordered_map<long long, int> stdIndex;   // BASELINE
     if (LOOKUP_MODE == LOOKUP_OUR_HASH || RUN_ALL_BENCHMARKS) {
-        std::chrono::high_resolution_clock::time_point indexStart = std::chrono::high_resolution_clock::now();
+        std::chrono::high_resolution_clock::time_point indexStart = timeNow();
         buildNodeIndex(nodeIndex, nodes, nodeCount);
-        std::chrono::high_resolution_clock::time_point indexEnd = std::chrono::high_resolution_clock::now();
-        std::chrono::duration<double, std::milli> indexMs = indexEnd - indexStart;
-        std::cout << "Built hash table in " << indexMs.count() << " ms" << std::endl;
+        double indexMs = msSince(indexStart);
+        std::cout << "Built hash table in " << indexMs << " ms" << std::endl;
         nodeIndex.printStats();
     }
     if (LOOKUP_MODE == LOOKUP_STD_MAP || RUN_ALL_BENCHMARKS) {
-        std::chrono::high_resolution_clock::time_point indexStart = std::chrono::high_resolution_clock::now();
+        std::chrono::high_resolution_clock::time_point indexStart = timeNow();
         buildStdIndex(stdIndex, nodes, nodeCount);   // BASELINE
-        std::chrono::high_resolution_clock::time_point indexEnd = std::chrono::high_resolution_clock::now();
-        std::chrono::duration<double, std::milli> indexMs = indexEnd - indexStart;
-        std::cout << "Built std::unordered_map in " << indexMs.count() << " ms (BASELINE)" << std::endl;   // BASELINE
+        double indexMs = msSince(indexStart);
+        std::cout << "Built std::unordered_map in " << indexMs << " ms (BASELINE)" << std::endl;   // BASELINE
     }
+    addStartupPhase(startup, "Build ID index", msSince(lap));
+    lap = timeNow();
 
     int edgeCount = 0;
-    std::chrono::high_resolution_clock::time_point edgesStart = std::chrono::high_resolution_clock::now();
-    Edge* edges = loadEdges(edgesPath, edgeCount, nodes, nodeCount, nodeIndex, stdIndex, LOOKUP_MODE);   // BASELINE
-    std::chrono::high_resolution_clock::time_point edgesEnd = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double, std::milli> edgesMs = edgesEnd - edgesStart;
+    int edgeRowCount = 0;
+    std::chrono::high_resolution_clock::time_point edgesStart = timeNow();
+    Edge* edges = loadEdges(edgesPath, edgeCount, edgeRowCount, nodes, nodeCount, nodeIndex, stdIndex, LOOKUP_MODE);   // BASELINE
+    double edgesMs = msSince(edgesStart);
     std::cout << "Loaded " << edgeCount << " edges" << std::endl;
-    std::cout << "Loading edges took " << edgesMs.count() << " ms (" << lookupModeName(LOOKUP_MODE) << ")" << std::endl;
+    std::cout << "Loading edges took " << edgesMs << " ms (" << lookupModeName(LOOKUP_MODE) << ")" << std::endl;
 
     if (nodeCount < 1 || edgeCount < 1) {
         std::cout << "Map failed to load, check the data folder" << std::endl;
@@ -97,6 +104,8 @@ int main() {
         delete[] nodes;
         return 1;
     }
+    addStartupPhase(startup, "Load edges", msSince(lap));
+    lap = timeNow();
 
     if (RUN_ALL_BENCHMARKS) {
         benchmarkLookups(edges, edgeCount, nodes, nodeCount, nodeIndex, stdIndex, LOOKUP_OUR_HASH);
@@ -105,37 +114,56 @@ int main() {
     } else {
         benchmarkLookups(edges, edgeCount, nodes, nodeCount, nodeIndex, stdIndex, LOOKUP_MODE);   // BASELINE
     }
+    addStartupPhase(startup, "Lookup check", msSince(lap));
+    lap = timeNow();
+
     int shapeCount = 0;
     ShapePoint* shapes = loadShapes(shapesPath, shapeCount);
     std::cout << "Loaded " << shapeCount << " shape points" << std::endl;
 
     if (shapeCount > 0) {
         // edge row numbers only match if loadEdges didn't skip any rows
-        if (edgeCount == countLines(edgesPath) - 1) {
+        if (edgeCount == edgeRowCount) {
             linkShapes(edges, edgeCount, shapes, shapeCount);
         } else {
             std::cout << "Some edges were skipped, drawing roads straight" << std::endl;
         }
     }
+    addStartupPhase(startup, "Load + link shapes", msSince(lap));
+    lap = timeNow();
 
     Graph graph(nodeCount);   // destructor frees all adjacency nodes when main ends
-    std::chrono::high_resolution_clock::time_point graphStart = std::chrono::high_resolution_clock::now();
+    std::chrono::high_resolution_clock::time_point graphStart = timeNow();
     buildGraph(graph, edges, edgeCount);
-    std::chrono::high_resolution_clock::time_point graphEnd = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double, std::milli> graphMs = graphEnd - graphStart;
-    std::cout << "Built graph in " << graphMs.count() << " ms" << std::endl;
+    double graphMs = msSince(graphStart);
+    std::cout << "Built graph in " << graphMs << " ms" << std::endl;
+    addStartupPhase(startup, "Build graph", msSince(lap));
+    lap = timeNow();
 
     ClosureState closures;
     setupClosures(closures, graph, edges, edgeCount);
+    addStartupPhase(startup, "Find reverse roads", msSince(lap));
+    lap = timeNow();
 
     Vector2* positions = projectNodes(nodes, nodeCount);
+    addStartupPhase(startup, "Project nodes", msSince(lap));
+    lap = timeNow();
+
     KDTree kdTree;   // destructor frees all nodes when main ends
-    std::chrono::high_resolution_clock::time_point kdStart = std::chrono::high_resolution_clock::now();
+    std::chrono::high_resolution_clock::time_point kdStart = timeNow();
     kdTree.build(positions, nodeCount);
-    std::chrono::high_resolution_clock::time_point kdEnd = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double, std::milli> kdMs = kdEnd - kdStart;
-    std::cout << "Built KD-tree in " << kdMs.count() << " ms (" << kdTree.getSize() << " nodes)" << std::endl;
-    benchmarkNearest(kdTree, positions, nodeCount, NEAREST_TEST_QUERIES);
+    double kdMs = msSince(kdStart);
+    std::cout << "Built KD-tree in " << kdMs << " ms (" << kdTree.getSize() << " nodes)" << std::endl;
+    addStartupPhase(startup, "Build KD-tree", msSince(lap));
+    lap = timeNow();
+
+    int nearestQueries = NEAREST_TEST_QUERIES;
+    if (nodeCount > 20000) {
+        nearestQueries = NEAREST_TEST_QUERIES_BIG_MAP;
+    }
+    benchmarkNearest(kdTree, positions, nodeCount, nearestQueries);
+    addStartupPhase(startup, "Nearest check", msSince(lap));
+    lap = timeNow();
 
     int testStart = lookupNode(TEST_START_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
     int testFar = lookupNode(TEST_FAR_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
@@ -148,12 +176,16 @@ int main() {
         runClosureTest(closures, graph, edges, nodeCount, testStart, testMid, positions);
         runSaveLoadTest(closures, graph, edges, nodeCount, testStart, testMid, positions, mapName);
     }
+    addStartupPhase(startup, "Startup tests", msSince(lap));
+    lap = timeNow();
 
     BenchmarkSummary benchmarkSummary;
     benchmarkSummary.has = false;
     int benchmarkPairs = 100;
     if (RUN_ROUTE_BENCHMARK) {
         benchmarkSummary = runRouteBenchmark(graph, edges, nodeCount, positions, 100, mapName, closures.closedRoadCount);
+        addStartupPhase(startup, "Route benchmark", msSince(lap));
+        lap = timeNow();
     }
 
     double* routeDist = new double[nodeCount];       // freed at the end of main
@@ -163,6 +195,13 @@ int main() {
     resetRoute(route);
 
     Vector2* shapePositions = projectShapes(shapes, shapeCount, nodes, nodeCount);
+    addStartupPhase(startup, "Arrays + project shapes", msSince(lap));
+    lap = timeNow();
+
+    DrawIndex drawIndex;
+    buildDrawIndex(drawIndex, positions, shapePositions, edges, edgeCount);
+    addStartupPhase(startup, "Build draw index", msSince(lap));
+    lap = timeNow();
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "RideSim");
@@ -180,8 +219,14 @@ int main() {
     Camera2D lastCamera = camera;
     PanelRequests requests = {false, false, false, false, false, false, false};
     std::string fileStatus = "";
+    PerfStats perf;
+    resetPerfStats(perf);
+    bool firstFrameDone = false;
+    addStartupPhase(startup, "Open window + ImGui", msSince(lap));
+    lap = timeNow();
 
     while (!WindowShouldClose()) {
+        updateFrameStats(perf, GetFrameTime() * 1000.0);
         // smoother on Windows than ToggleFullscreen, which switches the monitor resolution
         if (IsKeyPressed(KEY_F11)) {
             ToggleBorderlessWindowed();
@@ -282,27 +327,33 @@ int main() {
 
             bool mapWasRedrawn = false;
             if (mapNeedsRedraw) {
+                std::chrono::high_resolution_clock::time_point mapStart = timeNow();
                 BeginTextureMode(mapTexture);
                 ClearBackground({15, 15, 20, 255});
                 BeginMode2D(camera);
-                drawRoads(positions, shapePositions, edges, edgeCount, camera, screenWidth, screenHeight, closures.edgeClosed);
+                perf.mapSegments = drawRoads(positions, shapePositions, edges, edgeCount, drawIndex, camera, screenWidth, screenHeight, closures.edgeClosed);
                 EndMode2D();
                 EndTextureMode();
+                perf.mapDrawMs = msSince(mapStart);
                 lastCamera = camera;
                 mapNeedsRedraw = false;
                 mapWasRedrawn = true;
             }
 
             if (route.searchChanged || mapWasRedrawn) {
+                std::chrono::high_resolution_clock::time_point searchStart = timeNow();
+                int drawnSearchSegments = 0;
                 BeginTextureMode(searchTexture);
                 ClearBackground(BLANK);   // transparent, so the map shows through
                 // the arrays only hold real data once a run has started
                 if (route.endNode != -1) {
                     BeginMode2D(camera);
-                    drawSearch(positions, shapePositions, edges, nodeCount, routeDist, routeParentEdge, routeVisited, camera, screenWidth, screenHeight);
+                    drawnSearchSegments = drawSearch(positions, shapePositions, edges, nodeCount, drawIndex, routeDist, routeParentEdge, routeVisited, camera, screenWidth, screenHeight);
                     EndMode2D();
                 }
                 EndTextureMode();
+                perf.searchDrawMs = msSince(searchStart);
+                perf.searchSegments = drawnSearchSegments;
                 route.searchChanged = false;
             }
         }
@@ -325,9 +376,16 @@ int main() {
         DrawFPS(20, 20);
 
         rlImGuiBegin();
-        drawPanel(route, closures, requests, fileStatus, benchmarkPairs, benchmarkSummary);
+        drawPanel(route, closures, requests, fileStatus, benchmarkPairs, benchmarkSummary, perf);
         rlImGuiEnd();
         EndDrawing();
+
+        if (!firstFrameDone) {
+            addStartupPhase(startup, "First frame", msSince(lap));
+            printStartupReport(startup, mapName);
+            perf.startupMs = startup.totalMs;
+            firstFrameDone = true;
+        }
     }
 
     UnloadRenderTexture(searchTexture);
@@ -339,6 +397,7 @@ int main() {
     delete[] routeParentEdge;
     delete[] routeDist;
     freeClosures(closures);
+    freeDrawIndex(drawIndex);
     delete[] shapePositions;
     delete[] positions;
     delete[] shapes;

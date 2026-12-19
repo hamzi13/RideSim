@@ -6,7 +6,7 @@
 #include "Renderer.h"
 #include "graph/Dijkstra.h"
 
-void drawSearch(Vector2* positions, Vector2* shapePositions, Edge* edges, int nodeCount, double* dist, int* parentEdge, bool* visited, Camera2D camera, int screenWidth, int screenHeight);
+int drawSearch(Vector2* positions, Vector2* shapePositions, Edge* edges, int nodeCount, const DrawIndex& drawIndex, double* dist, int* parentEdge, bool* visited, Camera2D camera, int screenWidth, int screenHeight);
 
 void drawRoute(Vector2* positions, Vector2* shapePositions, Edge* edges, int* pathEdges, int shownCount, Camera2D camera);
 

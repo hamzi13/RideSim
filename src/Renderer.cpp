@@ -85,49 +85,108 @@ void drawRoadSegment(Vector2 start, Vector2 end, int roadClass, float worldWidth
     }
 }
 
-bool edgeIsVisible(Vector2* positions, Vector2* shapePositions, const Edge& edge, float minX, float minY, float maxX, float maxY) {
-    Vector2 start = positions[edge.from];
-    float edgeMinX = start.x;
-    float edgeMaxX = start.x;
-    float edgeMinY = start.y;
-    float edgeMaxY = start.y;
-
-    // include bend points too so a long curvy road bulging into view still gets drawn
-    if (shapePositions != nullptr) {
-        int first = edge.firstShapePoint;
-        int count = edge.shapePointCount;
-        for (int j = 0; j < count; j++) {
-            Vector2 point = shapePositions[first + j];
-            if (point.x < edgeMinX) edgeMinX = point.x;
-            if (point.x > edgeMaxX) edgeMaxX = point.x;
-            if (point.y < edgeMinY) edgeMinY = point.y;
-            if (point.y > edgeMaxY) edgeMaxY = point.y;
-        }
+void buildDrawIndex(DrawIndex& drawIndex, Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount) {
+    drawIndex.edgeBoxes = nullptr;
+    drawIndex.edgesByClass = nullptr;
+    for (int c = 0; c <= ROAD_CLASS_COUNT; c++) {
+        drawIndex.classStart[c] = 0;
+    }
+    if (edgeCount < 1) {
+        return;
     }
 
-    Vector2 end = positions[edge.to];
-    if (end.x < edgeMinX) edgeMinX = end.x;
-    if (end.x > edgeMaxX) edgeMaxX = end.x;
-    if (end.y < edgeMinY) edgeMinY = end.y;
-    if (end.y > edgeMaxY) edgeMaxY = end.y;
+    drawIndex.edgeBoxes = new EdgeBox[edgeCount];   // freed by freeDrawIndex
+    drawIndex.edgesByClass = new int[edgeCount];    // freed by freeDrawIndex
 
-    if (edgeMaxX < minX) return false;
-    if (edgeMinX > maxX) return false;
-    if (edgeMaxY < minY) return false;
-    if (edgeMinY > maxY) return false;
+    int counts[ROAD_CLASS_COUNT] = {0, 0, 0, 0, 0};
+
+    for (int i = 0; i < edgeCount; i++) {
+        Vector2 start = positions[edges[i].from];
+        float boxMinX = start.x;
+        float boxMaxX = start.x;
+        float boxMinY = start.y;
+        float boxMaxY = start.y;
+
+        // include bend points too so a long curvy road bulging into view still gets drawn
+        if (shapePositions != nullptr) {
+            int first = edges[i].firstShapePoint;
+            int count = edges[i].shapePointCount;
+            for (int j = 0; j < count; j++) {
+                Vector2 point = shapePositions[first + j];
+                if (point.x < boxMinX) boxMinX = point.x;
+                if (point.x > boxMaxX) boxMaxX = point.x;
+                if (point.y < boxMinY) boxMinY = point.y;
+                if (point.y > boxMaxY) boxMaxY = point.y;
+            }
+        }
+
+        Vector2 end = positions[edges[i].to];
+        if (end.x < boxMinX) boxMinX = end.x;
+        if (end.x > boxMaxX) boxMaxX = end.x;
+        if (end.y < boxMinY) boxMinY = end.y;
+        if (end.y > boxMaxY) boxMaxY = end.y;
+
+        drawIndex.edgeBoxes[i].minX = boxMinX;
+        drawIndex.edgeBoxes[i].minY = boxMinY;
+        drawIndex.edgeBoxes[i].maxX = boxMaxX;
+        drawIndex.edgeBoxes[i].maxY = boxMaxY;
+
+        int edgeClass = edges[i].roadClass;
+        if (edgeClass < 0 || edgeClass >= ROAD_CLASS_COUNT) {
+            edgeClass = 4;
+        }
+        counts[edgeClass]++;
+    }
+
+    drawIndex.classStart[0] = 0;
+    for (int c = 0; c < ROAD_CLASS_COUNT; c++) {
+        drawIndex.classStart[c + 1] = drawIndex.classStart[c] + counts[c];
+    }
+
+    int writePos[ROAD_CLASS_COUNT];
+    for (int c = 0; c < ROAD_CLASS_COUNT; c++) {
+        writePos[c] = drawIndex.classStart[c];
+    }
+
+    for (int i = 0; i < edgeCount; i++) {
+        int edgeClass = edges[i].roadClass;
+        if (edgeClass < 0 || edgeClass >= ROAD_CLASS_COUNT) {
+            edgeClass = 4;
+        }
+        drawIndex.edgesByClass[writePos[edgeClass]] = i;
+        writePos[edgeClass]++;
+    }
+}
+
+void freeDrawIndex(DrawIndex& drawIndex) {
+    delete[] drawIndex.edgeBoxes;
+    delete[] drawIndex.edgesByClass;
+    drawIndex.edgeBoxes = nullptr;
+    drawIndex.edgesByClass = nullptr;
+    for (int c = 0; c <= ROAD_CLASS_COUNT; c++) {
+        drawIndex.classStart[c] = 0;
+    }
+}
+
+bool edgeIsVisible(const EdgeBox& box, float minX, float minY, float maxX, float maxY) {
+    if (box.maxX < minX) return false;
+    if (box.minX > maxX) return false;
+    if (box.maxY < minY) return false;
+    if (box.minY > maxY) return false;
     return true;
 }
 
-void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, Camera2D camera, int screenWidth, int screenHeight, bool* edgeClosed) {
+int drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, const DrawIndex& drawIndex, Camera2D camera, int screenWidth, int screenHeight, bool* edgeClosed) {
     Vector2 topLeft = GetScreenToWorld2D({0.0f, 0.0f}, camera);
     Vector2 bottomRight = GetScreenToWorld2D({(float) screenWidth, (float) screenHeight}, camera);
     float minX = topLeft.x;
     float minY = topLeft.y;
     float maxX = bottomRight.x;
     float maxY = bottomRight.y;
+    int segmentCount = 0;
 
     // draw small roads first so bigger roads sit on top
-    for (int roadClass = 4; roadClass >= 0; roadClass--) {
+    for (int roadClass = ROAD_CLASS_COUNT - 1; roadClass >= 0; roadClass--) {
         // at city zoom a street is smaller than a pixel anyway
         if (roadClass == 4 && camera.zoom < MIN_ZOOM_SMALL_ROADS) {
             continue;
@@ -137,15 +196,11 @@ void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edg
         // widths are in screen pixels, divide by zoom to convert to world metres inside BeginMode2D
         float worldWidth = ROAD_WIDTHS[roadClass] / camera.zoom;
 
-        for (int i = 0; i < edgeCount; i++) {
-            int edgeClass = edges[i].roadClass;
-            if (edgeClass < 0 || edgeClass > 4) {
-                edgeClass = 4;
-            }
-            if (edgeClass != roadClass) {
-                continue;
-            }
-            if (!edgeIsVisible(positions, shapePositions, edges[i], minX, minY, maxX, maxY)) {
+        int classBegin = drawIndex.classStart[roadClass];
+        int classEnd = drawIndex.classStart[roadClass + 1];
+        for (int k = classBegin; k < classEnd; k++) {
+            int i = drawIndex.edgesByClass[k];
+            if (!edgeIsVisible(drawIndex.edgeBoxes[i], minX, minY, maxX, maxY)) {
                 continue;
             }
 
@@ -156,10 +211,12 @@ void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edg
                 for (int j = 0; j < count; j++) {
                     Vector2 next = shapePositions[first + j];
                     drawRoadSegment(prev, next, roadClass, worldWidth, color);
+                    segmentCount++;
                     prev = next;
                 }
             }
             drawRoadSegment(prev, positions[edges[i].to], roadClass, worldWidth, color);
+            segmentCount++;
         }
     }
 
@@ -170,7 +227,7 @@ void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edg
             if (!edgeClosed[i]) {
                 continue;
             }
-            if (!edgeIsVisible(positions, shapePositions, edges[i], minX, minY, maxX, maxY)) {
+            if (!edgeIsVisible(drawIndex.edgeBoxes[i], minX, minY, maxX, maxY)) {
                 continue;
             }
 
@@ -181,10 +238,14 @@ void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edg
                 for (int j = 0; j < count; j++) {
                     Vector2 next = shapePositions[first + j];
                     DrawLineEx(prev, next, closedWorldWidth, CLOSED_COLOR);
+                    segmentCount++;
                     prev = next;
                 }
             }
             DrawLineEx(prev, positions[edges[i].to], closedWorldWidth, CLOSED_COLOR);
+            segmentCount++;
         }
     }
+
+    return segmentCount;
 }

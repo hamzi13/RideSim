@@ -1,4 +1,5 @@
 #include "RouteBenchmark.h"
+#include "Timing.h"
 #include "../graph/Dijkstra.h"
 #include <chrono>
 #include <cmath>
@@ -13,6 +14,7 @@
 
 const unsigned long long BENCHMARK_SEED = 12345ULL;
 const int LINEAR_SCAN_NODE_LIMIT = 20000;
+const int LINEAR_SCAN_BIG_MAP_PAIRS = 2;
 
 unsigned long long nextRandom(unsigned long long& state) {
     state = state * 6364136223846793005ULL + 1442695040888963407ULL;
@@ -121,7 +123,7 @@ BenchmarkSummary runRouteBenchmark(Graph& graph, Edge* edges, int nodeCount, Vec
     summary.pairs = pairCount;
     summary.noRoutePairs = 0;
     summary.mismatches = 0;
-    summary.linearSkipped = nodeCount > LINEAR_SCAN_NODE_LIMIT;
+    summary.linearPairs = 0;
     for (int a = 0; a < 4; a++) {
         summary.avgMs[a] = 0.0;
         summary.avgVisited[a] = 0.0;
@@ -129,6 +131,14 @@ BenchmarkSummary runRouteBenchmark(Graph& graph, Edge* edges, int nodeCount, Vec
 
     if (nodeCount < 2 || pairCount < 1) {
         return summary;
+    }
+
+    std::chrono::high_resolution_clock::time_point benchmarkStart = timeNow();
+
+    bool isBigMap = nodeCount > LINEAR_SCAN_NODE_LIMIT;
+    int linearLimit = pairCount;
+    if (isBigMap && linearLimit > LINEAR_SCAN_BIG_MAP_PAIRS) {
+        linearLimit = LINEAR_SCAN_BIG_MAP_PAIRS;
     }
 
     const char* csvNames[4] = {"dijkstra_heap", "astar_heap", "dijkstra_linear", "dijkstra_std_heap"};
@@ -141,6 +151,10 @@ BenchmarkSummary runRouteBenchmark(Graph& graph, Edge* edges, int nodeCount, Vec
 
     std::cout << "Route benchmark: " << pairCount << " pairs on " << mapName
               << ", closed roads " << closedRoads << std::endl;
+    if (isBigMap) {
+        std::cout << "Linear scan only on the first " << LINEAR_SCAN_BIG_MAP_PAIRS
+                  << " pairs (takes about a minute)" << std::endl;
+    }
 
     MakeDirectory("benchmarks");
     std::stringstream pathSs;
@@ -162,6 +176,8 @@ BenchmarkSummary runRouteBenchmark(Graph& graph, Edge* edges, int nodeCount, Vec
     double totalMs[4] = {0.0, 0.0, 0.0, 0.0};
     long long totalVisited[4] = {0, 0, 0, 0};
     int routedPairs = 0;
+    int linearRoutedPairs = 0;
+    double heapOnLinearMs = 0.0;
 
     int progressStep = pairCount / 10;
     if (progressStep < 1) {
@@ -179,41 +195,35 @@ BenchmarkSummary runRouteBenchmark(Graph& graph, Edge* edges, int nodeCount, Vec
         double distances[4] = {NO_DISTANCE, NO_DISTANCE, NO_DISTANCE, NO_DISTANCE};
         int visitedCounts[4] = {0, 0, 0, 0};
         double timesMs[4] = {0.0, 0.0, 0.0, 0.0};
+        bool runLinear = (i < linearLimit);
 
-        std::chrono::high_resolution_clock::time_point t0 = std::chrono::high_resolution_clock::now();
+        std::chrono::high_resolution_clock::time_point t0 = timeNow();
         visitedCounts[0] = dijkstra(graph, edges, start, end, dist, parentEdge, visited, false, positions);
-        std::chrono::high_resolution_clock::time_point t1 = std::chrono::high_resolution_clock::now();
-        std::chrono::duration<double, std::milli> d0 = t1 - t0;
-        timesMs[0] = d0.count();
+        timesMs[0] = msSince(t0);
         distances[0] = dist[end];
 
-        t0 = std::chrono::high_resolution_clock::now();
+        t0 = timeNow();
         visitedCounts[1] = dijkstra(graph, edges, start, end, dist, parentEdge, visited, true, positions);
-        t1 = std::chrono::high_resolution_clock::now();
-        std::chrono::duration<double, std::milli> d1 = t1 - t0;
-        timesMs[1] = d1.count();
+        timesMs[1] = msSince(t0);
         distances[1] = dist[end];
 
-        if (!summary.linearSkipped) {
-            t0 = std::chrono::high_resolution_clock::now();
+        if (runLinear) {
+            t0 = timeNow();
             visitedCounts[2] = dijkstraLinearScan(graph, edges, nodeCount, start, end, dist, visited);
-            t1 = std::chrono::high_resolution_clock::now();
-            std::chrono::duration<double, std::milli> d2 = t1 - t0;
-            timesMs[2] = d2.count();
+            timesMs[2] = msSince(t0);
             distances[2] = dist[end];
+            summary.linearPairs++;
         }
 
-        t0 = std::chrono::high_resolution_clock::now();
+        t0 = timeNow();
         visitedCounts[3] = dijkstraStdHeap(graph, edges, nodeCount, start, end, dist, visited);   // BASELINE
-        t1 = std::chrono::high_resolution_clock::now();
-        std::chrono::duration<double, std::milli> d3 = t1 - t0;
-        timesMs[3] = d3.count();
+        timesMs[3] = msSince(t0);
         distances[3] = dist[end];
 
         bool baseHasRoute = distances[0] < NO_DISTANCE;
         bool pairMismatch = false;
         for (int a = 1; a < 4; a++) {
-            if (a == 2 && summary.linearSkipped) {
+            if (a == 2 && !runLinear) {
                 continue;
             }
             bool hasRoute = distances[a] < NO_DISTANCE;
@@ -234,17 +244,21 @@ BenchmarkSummary runRouteBenchmark(Graph& graph, Edge* edges, int nodeCount, Vec
         } else {
             routedPairs++;
             for (int a = 0; a < 4; a++) {
-                if (a == 2 && summary.linearSkipped) {
+                if (a == 2 && !runLinear) {
                     continue;
                 }
                 totalMs[a] += timesMs[a];
                 totalVisited[a] += visitedCounts[a];
             }
+            if (runLinear) {
+                linearRoutedPairs++;
+                heapOnLinearMs += timesMs[0];
+            }
         }
 
         if (csvOpen) {
             for (int a = 0; a < 4; a++) {
-                if (a == 2 && summary.linearSkipped) {
+                if (a == 2 && !runLinear) {
                     continue;
                 }
                 double csvDist = distances[a];
@@ -265,24 +279,43 @@ BenchmarkSummary runRouteBenchmark(Graph& graph, Edge* edges, int nodeCount, Vec
 
     if (routedPairs > 0) {
         for (int a = 0; a < 4; a++) {
-            if (a == 2 && summary.linearSkipped) {
+            if (a == 2) {
                 continue;
             }
             summary.avgMs[a] = totalMs[a] / routedPairs;
             summary.avgVisited[a] = (double) totalVisited[a] / routedPairs;
         }
     }
+    if (linearRoutedPairs > 0) {
+        summary.avgMs[2] = totalMs[2] / linearRoutedPairs;
+        summary.avgVisited[2] = (double) totalVisited[2] / linearRoutedPairs;
+    }
 
     for (int a = 0; a < 4; a++) {
-        if (a == 2 && summary.linearSkipped) {
+        if (a == 2 && summary.linearPairs == 0) {
             std::cout << "  " << displayNames[a] << ": skipped" << std::endl;
+        } else if (a == 2 && summary.linearPairs < pairCount) {
+            std::cout << "  " << displayNames[a] << ": avg " << summary.avgMs[a]
+                      << " ms, avg " << summary.avgVisited[a] << " visited (first "
+                      << summary.linearPairs << " pairs)" << std::endl;
         } else {
             std::cout << "  " << displayNames[a] << ": avg " << summary.avgMs[a]
                       << " ms, avg " << summary.avgVisited[a] << " visited" << std::endl;
         }
     }
+    if (linearRoutedPairs > 0) {
+        double heapLinearAvg = heapOnLinearMs / linearRoutedPairs;
+        double linearAvg = summary.avgMs[2];
+        double speedup = 0.0;
+        if (heapLinearAvg > 0.0) {
+            speedup = linearAvg / heapLinearAvg;
+        }
+        std::cout << "Same pairs: heap " << heapLinearAvg << " ms vs linear " << linearAvg
+                  << " ms (" << speedup << " times faster)" << std::endl;
+    }
     std::cout << "Distance mismatches: " << summary.mismatches << std::endl;
     std::cout << "No route pairs: " << summary.noRoutePairs << std::endl;
+    std::cout << "Benchmark took " << (msSince(benchmarkStart) / 1000.0) << " s" << std::endl;
 
     delete[] visited;
     delete[] parentEdge;

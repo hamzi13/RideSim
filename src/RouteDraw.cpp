@@ -11,7 +11,8 @@ const float ROUTE_WIDTH = 5.0f;
 const float FRONTIER_WIDTH = 2.0f;
 const float MARKER_RADIUS = 7.0f;
 
-void drawEdgeShape(Vector2* positions, Vector2* shapePositions, const Edge& edge, bool thin, float worldWidth, Color color) {
+int drawEdgeShape(Vector2* positions, Vector2* shapePositions, const Edge& edge, bool thin, float worldWidth, Color color) {
+    int segmentCount = 0;
     Vector2 prev = positions[edge.from];
     if (shapePositions != nullptr) {
         int first = edge.firstShapePoint;
@@ -23,6 +24,7 @@ void drawEdgeShape(Vector2* positions, Vector2* shapePositions, const Edge& edge
             } else {
                 DrawLineEx(prev, next, worldWidth, color);
             }
+            segmentCount++;
             prev = next;
         }
     }
@@ -31,9 +33,11 @@ void drawEdgeShape(Vector2* positions, Vector2* shapePositions, const Edge& edge
     } else {
         DrawLineEx(prev, positions[edge.to], worldWidth, color);
     }
+    segmentCount++;
+    return segmentCount;
 }
 
-void drawSearch(Vector2* positions, Vector2* shapePositions, Edge* edges, int nodeCount, double* dist, int* parentEdge, bool* visited, Camera2D camera, int screenWidth, int screenHeight) {
+int drawSearch(Vector2* positions, Vector2* shapePositions, Edge* edges, int nodeCount, const DrawIndex& drawIndex, double* dist, int* parentEdge, bool* visited, Camera2D camera, int screenWidth, int screenHeight) {
     Vector2 topLeft = GetScreenToWorld2D({0.0f, 0.0f}, camera);
     Vector2 bottomRight = GetScreenToWorld2D({(float) screenWidth, (float) screenHeight}, camera);
     float minX = topLeft.x;
@@ -42,6 +46,7 @@ void drawSearch(Vector2* positions, Vector2* shapePositions, Edge* edges, int no
     float maxY = bottomRight.y;
 
     float frontierWorldWidth = FRONTIER_WIDTH / camera.zoom;
+    int segmentCount = 0;
 
     // visited = the shortest-path tree, frontier = nodes still in the heap
     for (int i = 0; i < nodeCount; i++) {
@@ -49,16 +54,18 @@ void drawSearch(Vector2* positions, Vector2* shapePositions, Edge* edges, int no
         if (edgeIndex == -1) {
             continue;
         }
-        if (!edgeIsVisible(positions, shapePositions, edges[edgeIndex], minX, minY, maxX, maxY)) {
+        if (!edgeIsVisible(drawIndex.edgeBoxes[edgeIndex], minX, minY, maxX, maxY)) {
             continue;
         }
 
         if (visited[i]) {
-            drawEdgeShape(positions, shapePositions, edges[edgeIndex], true, 0.0f, VISITED_COLOR);
+            segmentCount += drawEdgeShape(positions, shapePositions, edges[edgeIndex], true, 0.0f, VISITED_COLOR);
         } else if (dist[i] < NO_DISTANCE) {
-            drawEdgeShape(positions, shapePositions, edges[edgeIndex], false, frontierWorldWidth, FRONTIER_COLOR);
+            segmentCount += drawEdgeShape(positions, shapePositions, edges[edgeIndex], false, frontierWorldWidth, FRONTIER_COLOR);
         }
     }
+
+    return segmentCount;
 }
 
 void drawRoute(Vector2* positions, Vector2* shapePositions, Edge* edges, int* pathEdges, int shownCount, Camera2D camera) {

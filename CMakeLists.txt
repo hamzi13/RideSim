@@ -63,6 +63,8 @@ add_executable(ridesim src/main.cpp
         src/bench/ClosureTest.h
         src/bench/RouteBenchmark.cpp
         src/bench/RouteBenchmark.h
+        src/bench/Timing.cpp
+        src/bench/Timing.h
         src/ui/Panels.cpp
         src/ui/Panels.h
         src/io/SaveLoad.cpp
