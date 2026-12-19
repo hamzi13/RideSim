@@ -15,6 +15,8 @@ add_executable(ridesim src/main.cpp
         src/Renderer.h
         src/CameraControl.cpp
         src/CameraControl.h
+        src/RoadClosures.cpp
+        src/RoadClosures.h
         src/RoutePlanner.cpp
         src/RoutePlanner.h
         src/RouteDraw.cpp
@@ -25,6 +27,8 @@ add_executable(ridesim src/main.cpp
         src/ds/MinHeap.h
         src/ds/ArrayStack.cpp
         src/ds/ArrayStack.h
+        src/ds/LinkedStack.cpp
+        src/ds/LinkedStack.h
         src/ds/Sort.cpp
         src/ds/Sort.h
         src/ds/KDTree.cpp
@@ -37,5 +41,7 @@ add_executable(ridesim src/main.cpp
         src/bench/LookupBenchmark.h
         src/bench/NearestBenchmark.cpp
         src/bench/NearestBenchmark.h
+        src/bench/ClosureTest.cpp
+        src/bench/ClosureTest.h
         src/MapTypes.h)
 target_link_libraries(ridesim raylib)

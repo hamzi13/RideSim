@@ -5,8 +5,10 @@
 #include "ds/KDTree.h"
 #include "bench/LookupBenchmark.h"
 #include "bench/NearestBenchmark.h"
+#include "bench/ClosureTest.h"
 #include "graph/Graph.h"
 #include "graph/Dijkstra.h"
+#include "RoadClosures.h"
 #include "RoutePlanner.h"
 #include "RouteDraw.h"
 #include <iostream>
@@ -20,6 +22,7 @@ const bool LOAD_KARACHI = false;
 const int LOOKUP_MODE = LOOKUP_OUR_HASH;   // LOOKUP_LINEAR / LOOKUP_OUR_HASH / LOOKUP_STD_MAP, for the benchmark
 const bool RUN_ALL_BENCHMARKS = false;   // true = time all 3 lookup methods at startup (linear takes ~1 min on karachi)
 const int NEAREST_TEST_QUERIES = 1000;
+const float PICK_DISTANCE_PIXELS = 12.0f;
 
 // GIKI test pairs, answers checked with a python dijkstra on the csvs
 const long long TEST_START_ID = 2279796208;
@@ -109,6 +112,9 @@ int main() {
     std::chrono::duration<double, std::milli> graphMs = graphEnd - graphStart;
     std::cout << "Built graph in " << graphMs.count() << " ms" << std::endl;
 
+    ClosureState closures;
+    setupClosures(closures, graph, edges, edgeCount);
+
     Vector2* positions = projectNodes(nodes, nodeCount);
     KDTree kdTree;   // destructor frees all nodes when main ends
     std::chrono::high_resolution_clock::time_point kdStart = std::chrono::high_resolution_clock::now();
@@ -126,6 +132,7 @@ int main() {
     } else {
         runDijkstraTest(graph, edges, nodeCount, testStart, testFar, positions);
         runDijkstraTest(graph, edges, nodeCount, testStart, testMid, positions);
+        runClosureTest(closures, graph, edges, nodeCount, testStart, testMid, positions);
     }
 
     double* routeDist = new double[nodeCount];       // freed at the end of main
@@ -155,14 +162,40 @@ int main() {
 
         updateCamera(camera);
 
+        bool roadsChanged = false;
         if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
             Vector2 mouseWorld = GetScreenToWorld2D(GetMousePosition(), camera);
-            int clickedNode = snapToNode(kdTree, positions, nodeCount, mouseWorld);
-            pickRouteNode(route, clickedNode, graph, positions, routeDist, routeParentEdge, routeVisited);
+            bool shiftDown = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+            if (shiftDown) {
+                // pixels -> world metres, same idea as the road widths
+                int edgeIndex = findNearestEdge(positions, shapePositions, edges, edgeCount, mouseWorld, PICK_DISTANCE_PIXELS / camera.zoom);
+                if (edgeIndex != -1 && toggleRoad(closures, graph, edges, edgeIndex)) {
+                    roadsChanged = true;
+                }
+            } else {
+                int clickedNode = snapToNode(kdTree, positions, nodeCount, mouseWorld);
+                pickRouteNode(route, clickedNode, graph, positions, routeDist, routeParentEdge, routeVisited);
+            }
         }
 
         if (IsKeyPressed(KEY_TAB)) {
             toggleAlgorithm(route, graph, positions, routeDist, routeParentEdge, routeVisited);
+        }
+
+        bool ctrlDown = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+        if (ctrlDown && IsKeyPressed(KEY_Z)) {
+            if (undoRoadAction(closures, graph, edges)) {
+                roadsChanged = true;
+            }
+        }
+        if (ctrlDown && IsKeyPressed(KEY_Y)) {
+            if (redoRoadAction(closures, graph, edges)) {
+                roadsChanged = true;
+            }
+        }
+        if (roadsChanged) {
+            mapNeedsRedraw = true;   // closed roads live in the map texture
+            recalculateRoute(route, graph, positions, routeDist, routeParentEdge, routeVisited);
         }
 
         updateRoute(route, graph, edges);
@@ -189,7 +222,7 @@ int main() {
                 BeginTextureMode(mapTexture);
                 ClearBackground({15, 15, 20, 255});
                 BeginMode2D(camera);
-                drawRoads(positions, shapePositions, edges, edgeCount, camera, screenWidth, screenHeight);
+                drawRoads(positions, shapePositions, edges, edgeCount, camera, screenWidth, screenHeight, closures.edgeClosed);
                 EndMode2D();
                 EndTextureMode();
                 lastCamera = camera;
@@ -228,7 +261,8 @@ int main() {
 
         DrawText("Drag to pan, scroll to zoom, right-click to pick start/end, TAB Dijkstra/A*, F11 fullscreen", 20, 20, 20, RAYWHITE);
         DrawFPS(20, 50);
-        drawRouteInfo(route, 20, 80);
+        drawClosureInfo(closures, 20, 80);
+        drawRouteInfo(route, 20, 105);
         EndDrawing();
     }
 
@@ -239,6 +273,7 @@ int main() {
     delete[] routeVisited;
     delete[] routeParentEdge;
     delete[] routeDist;
+    freeClosures(closures);
     delete[] shapePositions;
     delete[] positions;
     delete[] shapes;
