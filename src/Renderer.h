@@ -18,6 +18,6 @@ Vector2* projectShapes(ShapePoint* shapes, int shapeCount, Node* nodes, int node
 
 bool edgeIsVisible(Vector2* positions, Vector2* shapePositions, const Edge& edge, float minX, float minY, float maxX, float maxY);
 
-void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, Camera2D camera, int screenWidth, int screenHeight, bool* edgeClosed);
+int drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, Camera2D camera, int screenWidth, int screenHeight, bool* edgeClosed);
 
 #endif //RIDESIM_RENDERER_H

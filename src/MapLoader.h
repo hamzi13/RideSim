@@ -32,7 +32,7 @@ int lookupNode(long long osmId, int lookupMode, Node* nodes, int nodeCount, Hash
 
 const char* lookupModeName(int lookupMode);
 
-Edge* loadEdges(const char* path, int& count, Node* nodes, int nodeCount, HashTable& nodeIndex, std::unordered_map<long long, int>& stdIndex, int lookupMode);   // BASELINE
+Edge* loadEdges(const char* path, int& count, int& rowCount, Node* nodes, int nodeCount, HashTable& nodeIndex, std::unordered_map<long long, int>& stdIndex, int lookupMode);   // BASELINE
 
 ShapePoint* loadShapes(const char* path, int& count);
 

@@ -118,13 +118,14 @@ bool edgeIsVisible(Vector2* positions, Vector2* shapePositions, const Edge& edge
     return true;
 }
 
-void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, Camera2D camera, int screenWidth, int screenHeight, bool* edgeClosed) {
+int drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, Camera2D camera, int screenWidth, int screenHeight, bool* edgeClosed) {
     Vector2 topLeft = GetScreenToWorld2D({0.0f, 0.0f}, camera);
     Vector2 bottomRight = GetScreenToWorld2D({(float) screenWidth, (float) screenHeight}, camera);
     float minX = topLeft.x;
     float minY = topLeft.y;
     float maxX = bottomRight.x;
     float maxY = bottomRight.y;
+    int segmentCount = 0;
 
     // draw small roads first so bigger roads sit on top
     for (int roadClass = 4; roadClass >= 0; roadClass--) {
@@ -156,10 +157,12 @@ void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edg
                 for (int j = 0; j < count; j++) {
                     Vector2 next = shapePositions[first + j];
                     drawRoadSegment(prev, next, roadClass, worldWidth, color);
+                    segmentCount++;
                     prev = next;
                 }
             }
             drawRoadSegment(prev, positions[edges[i].to], roadClass, worldWidth, color);
+            segmentCount++;
         }
     }
 
@@ -181,10 +184,14 @@ void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edg
                 for (int j = 0; j < count; j++) {
                     Vector2 next = shapePositions[first + j];
                     DrawLineEx(prev, next, closedWorldWidth, CLOSED_COLOR);
+                    segmentCount++;
                     prev = next;
                 }
             }
             DrawLineEx(prev, positions[edges[i].to], closedWorldWidth, CLOSED_COLOR);
+            segmentCount++;
         }
     }
+
+    return segmentCount;
 }

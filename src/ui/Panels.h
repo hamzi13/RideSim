@@ -4,6 +4,7 @@
 #include "../RoutePlanner.h"
 #include "../RoadClosures.h"
 #include "../bench/RouteBenchmark.h"
+#include "../bench/Timing.h"
 #include <string>
 
 struct PanelRequests {
@@ -16,6 +17,6 @@ struct PanelRequests {
     bool runBenchmark;
 };
 
-void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& requests, std::string& fileStatus, int& benchmarkPairs, BenchmarkSummary& summary);
+void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& requests, std::string& fileStatus, int& benchmarkPairs, BenchmarkSummary& summary, PerfStats& perf);
 
 #endif //RIDESIM_PANELS_H

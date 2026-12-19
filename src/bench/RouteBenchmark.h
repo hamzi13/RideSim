@@ -10,7 +10,7 @@ struct BenchmarkSummary {
     int pairs;
     int noRoutePairs;
     int mismatches;
-    bool linearSkipped;
+    int linearPairs;
     double avgMs[4];
     double avgVisited[4];
 };

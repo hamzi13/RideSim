@@ -2,10 +2,15 @@
 // Created by 016 on 11/2/2026.
 //
 #include "MapLoader.h"
-#include <sstream>
 #include <fstream>
 #include <string>
 #include <iostream>
+
+void stripTrailingCR(std::string& text) {
+    if (!text.empty() && text[text.size() - 1] == '\r') {
+        text.pop_back();
+    }
+}
 
 int countLines(const char *path) {
     std::ifstream file(path);
@@ -34,21 +39,18 @@ Node *loadNodes(const char *path, int &count) {
     Node *nodes = new Node[count];
 
     std::ifstream file(path);
-    std::string line;
-    std::getline(file, line);   // skip header
+    std::string piece;
+    std::getline(file, piece);   // skip header
 
     for (int i = 0; i < count; i++) {
-        std::getline(file, line);
-        std::stringstream ss(line);
-        std::string piece;
-
-        std::getline(ss, piece, ',');
+        std::getline(file, piece, ',');
         nodes[i].osmId = std::stoll(piece);
 
-        std::getline(ss, piece, ',');
+        std::getline(file, piece, ',');
         nodes[i].lat = std::stod(piece);
 
-        std::getline(ss, piece, ',');
+        std::getline(file, piece);
+        stripTrailingCR(piece);
         nodes[i].lon = std::stod(piece);
     }
 
@@ -107,45 +109,47 @@ const char *lookupModeName(int lookupMode) {
 
 // file columns: u, v, length, roadClass  (u and v are osm ids)
 // we store array indexes instead of osm ids so later we can just do nodes[edge.from]
-Edge *loadEdges(const char *path, int &count, Node *nodes, int nodeCount, HashTable &nodeIndex, std::unordered_map<long long, int> &stdIndex, int lookupMode) {   // BASELINE
-    int rowCount = countLines(path) - 1;
+Edge *loadEdges(const char *path, int &count, int &rowCount, Node *nodes, int nodeCount, HashTable &nodeIndex, std::unordered_map<long long, int> &stdIndex, int lookupMode) {   // BASELINE
+    rowCount = countLines(path) - 1;
     if (rowCount < 1) {
+        rowCount = 0;
+        count = 0;
+        return nullptr;
+    }
+
+    std::ifstream file(path);
+    std::string header;
+    std::getline(file, header);
+    stripTrailingCR(header);
+    if (header != "u,v,length,roadClass") {
+        std::cout << "Unexpected edges header: " << header << " (expected u,v,length,roadClass)" << std::endl;
         count = 0;
         return nullptr;
     }
 
     Edge *edges = new Edge[rowCount];
 
-    std::ifstream file(path);
-    std::string line;
-    std::getline(file, line);
-
     int loaded = 0;
     int skipped = 0;
+    std::string piece;
 
     for (int i = 0; i < rowCount; i++) {
         if (i > 0 && i % 50000 == 0) {
             std::cout << "  ..." << i << " edges" << std::endl;
         }
 
-        std::getline(file, line);
-        std::stringstream ss(line);
-        std::string piece;
-
-        std::getline(ss, piece, ',');
+        std::getline(file, piece, ',');
         long long fromId = std::stoll(piece);
 
-        std::getline(ss, piece, ',');
+        std::getline(file, piece, ',');
         long long toId = std::stoll(piece);
 
-        std::getline(ss, piece, ',');
+        std::getline(file, piece, ',');
         float length = std::stof(piece);
 
-        // older csvs only have 3 columns, fall back to class 4
-        int roadClass = 4;
-        if (std::getline(ss, piece, ',') && !piece.empty()) {
-            roadClass = std::stoi(piece);
-        }
+        std::getline(file, piece);
+        stripTrailingCR(piece);
+        int roadClass = std::stoi(piece);
 
         int fromIndex = lookupNode(fromId, lookupMode, nodes, nodeCount, nodeIndex, stdIndex);   // BASELINE
         int toIndex = lookupNode(toId, lookupMode, nodes, nodeCount, nodeIndex, stdIndex);   // BASELINE
@@ -184,21 +188,18 @@ ShapePoint *loadShapes(const char *path, int &count) {
     ShapePoint *shapes = new ShapePoint[rowCount];   // freed in main
 
     std::ifstream file(path);
-    std::string line;
-    std::getline(file, line);   // skip header
+    std::string piece;
+    std::getline(file, piece);   // skip header
 
     for (int i = 0; i < rowCount; i++) {
-        std::getline(file, line);
-        std::stringstream ss(line);
-        std::string piece;
-
-        std::getline(ss, piece, ',');
+        std::getline(file, piece, ',');
         shapes[i].edgeRow = std::stoi(piece);
 
-        std::getline(ss, piece, ',');
+        std::getline(file, piece, ',');
         shapes[i].lat = std::stod(piece);
 
-        std::getline(ss, piece, ',');
+        std::getline(file, piece);
+        stripTrailingCR(piece);
         shapes[i].lon = std::stod(piece);
     }
 

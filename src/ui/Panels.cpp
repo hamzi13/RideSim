@@ -1,6 +1,7 @@
 #include "Panels.h"
 #include "imgui.h"
 #include "raylib.h"
+#include <cmath>
 #include <sstream>
 #include <string>
 
@@ -22,6 +23,10 @@ std::string doubleToString(double value) {
     std::stringstream ss;
     ss << value;
     return ss.str();
+}
+
+double roundOneDecimal(double value) {
+    return std::floor(value * 10.0 + 0.5) / 10.0;
 }
 
 void drawTableRow(const char* label, const std::string& dijkstraText, const std::string& aStarText) {
@@ -103,6 +108,40 @@ void drawRouteSection(RouteState& route, PanelRequests& requests) {
 
         ImGui::EndTable();
     }
+}
+
+void drawPerformanceSection(PerfStats& perf) {
+    if (!ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
+        return;
+    }
+
+    std::stringstream fpsSs;
+    fpsSs << "FPS: " << GetFPS();
+    std::string fpsText = fpsSs.str();
+    ImGui::TextUnformatted(fpsText.c_str());
+
+    std::stringstream frameSs;
+    frameSs << "Frame: " << roundOneDecimal(perf.frameMs)
+            << " ms (worst last second " << roundOneDecimal(perf.worstFrameMs) << " ms)";
+    std::string frameText = frameSs.str();
+    ImGui::TextUnformatted(frameText.c_str());
+
+    std::stringstream mapSs;
+    mapSs << "Map redraw: " << roundOneDecimal(perf.mapDrawMs)
+          << " ms, " << perf.mapSegments << " segments";
+    std::string mapText = mapSs.str();
+    ImGui::TextUnformatted(mapText.c_str());
+
+    std::stringstream searchSs;
+    searchSs << "Search redraw: " << roundOneDecimal(perf.searchDrawMs)
+             << " ms, " << perf.searchSegments << " segments";
+    std::string searchText = searchSs.str();
+    ImGui::TextUnformatted(searchText.c_str());
+
+    std::stringstream startupSs;
+    startupSs << "Startup: " << (int) (perf.startupMs + 0.5) << " ms";
+    std::string startupText = startupSs.str();
+    ImGui::TextUnformatted(startupText.c_str());
 }
 
 void drawAnimationSection(RouteState& route, PanelRequests& requests) {
@@ -187,8 +226,13 @@ void drawBenchmarkSection(PanelRequests& requests, int& benchmarkPairs, Benchmar
         ImGui::TableHeadersRow();
 
         for (int a = 0; a < 4; a++) {
-            if (a == 2 && summary.linearSkipped) {
+            if (a == 2 && summary.linearPairs == 0) {
                 drawTableRow(rowNames[a], "skipped", "skipped");
+            } else if (a == 2 && summary.linearPairs < summary.pairs) {
+                std::stringstream labelSs;
+                labelSs << rowNames[a] << " (first " << summary.linearPairs << " pairs)";
+                std::string label = labelSs.str();
+                drawTableRow(label.c_str(), doubleToString(summary.avgMs[a]), doubleToString(summary.avgVisited[a]));
             } else {
                 drawTableRow(rowNames[a], doubleToString(summary.avgMs[a]), doubleToString(summary.avgVisited[a]));
             }
@@ -216,7 +260,7 @@ void drawControlsSection() {
     ImGui::TextUnformatted("F11 = fullscreen");
 }
 
-void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& requests, std::string& fileStatus, int& benchmarkPairs, BenchmarkSummary& summary) {
+void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& requests, std::string& fileStatus, int& benchmarkPairs, BenchmarkSummary& summary, PerfStats& perf) {
     requests.switchAlgorithm = false;
     requests.undo = false;
     requests.redo = false;
@@ -233,6 +277,7 @@ void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& request
     ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse;
     if (ImGui::Begin("RideSim", nullptr, windowFlags)) {
         drawRouteSection(route, requests);
+        drawPerformanceSection(perf);
         drawAnimationSection(route, requests);
         drawClosureSection(closures, requests);
         drawSaveLoadSection(requests, fileStatus);
