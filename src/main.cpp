@@ -8,6 +8,7 @@
 #include "bench/LookupBenchmark.h"
 #include "bench/NearestBenchmark.h"
 #include "bench/ClosureTest.h"
+#include "bench/RouteBenchmark.h"
 #include "graph/Graph.h"
 #include "graph/Dijkstra.h"
 #include "RoadClosures.h"
@@ -26,6 +27,7 @@ const int SCREEN_HEIGHT = 720;
 const bool LOAD_KARACHI = false;
 const int LOOKUP_MODE = LOOKUP_OUR_HASH;   // LOOKUP_LINEAR / LOOKUP_OUR_HASH / LOOKUP_STD_MAP, for the benchmark
 const bool RUN_ALL_BENCHMARKS = false;   // true = time all 3 lookup methods at startup (linear takes ~1 min on karachi)
+const bool RUN_ROUTE_BENCHMARK = false;   // true = run 100 pairs at startup
 const int NEAREST_TEST_QUERIES = 1000;
 const float PICK_DISTANCE_PIXELS = 12.0f;
 
@@ -147,6 +149,13 @@ int main() {
         runSaveLoadTest(closures, graph, edges, nodeCount, testStart, testMid, positions, mapName);
     }
 
+    BenchmarkSummary benchmarkSummary;
+    benchmarkSummary.has = false;
+    int benchmarkPairs = 100;
+    if (RUN_ROUTE_BENCHMARK) {
+        benchmarkSummary = runRouteBenchmark(graph, edges, nodeCount, positions, 100, mapName, closures.closedRoadCount);
+    }
+
     double* routeDist = new double[nodeCount];       // freed at the end of main
     int* routeParentEdge = new int[nodeCount];       // freed at the end of main
     bool* routeVisited = new bool[nodeCount];        // freed at the end of main
@@ -169,7 +178,7 @@ int main() {
     RenderTexture2D searchTexture = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());   // unloaded on resize and before CloseWindow
     bool mapNeedsRedraw = true;
     Camera2D lastCamera = camera;
-    PanelRequests requests = {false, false, false, false, false, false};
+    PanelRequests requests = {false, false, false, false, false, false, false};
     std::string fileStatus = "";
 
     while (!WindowShouldClose()) {
@@ -248,6 +257,9 @@ int main() {
                 fileStatus = "Load failed (see console)";
             }
         }
+        if (requests.runBenchmark) {
+            benchmarkSummary = runRouteBenchmark(graph, edges, nodeCount, positions, benchmarkPairs, mapName, closures.closedRoadCount);
+        }
 
         updateRoute(route, graph, edges);
 
@@ -313,7 +325,7 @@ int main() {
         DrawFPS(20, 20);
 
         rlImGuiBegin();
-        drawPanel(route, closures, requests, fileStatus);
+        drawPanel(route, closures, requests, fileStatus, benchmarkPairs, benchmarkSummary);
         rlImGuiEnd();
         EndDrawing();
     }

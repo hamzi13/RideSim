@@ -91,7 +91,7 @@ void drawRouteSection(RouteState& route, PanelRequests& requests) {
 
     ImGuiTableFlags tableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
     if (ImGui::BeginTable("RouteStats", 3, tableFlags)) {
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, 1.3f);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, 1.5f);
         ImGui::TableSetupColumn("Dijkstra", ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableSetupColumn("A*", ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableHeadersRow();
@@ -163,6 +163,47 @@ void drawSaveLoadSection(PanelRequests& requests, std::string& fileStatus) {
     }
 }
 
+void drawBenchmarkSection(PanelRequests& requests, int& benchmarkPairs, BenchmarkSummary& summary) {
+    if (!ImGui::CollapsingHeader("Benchmark", ImGuiTreeNodeFlags_DefaultOpen)) {
+        return;
+    }
+
+    ImGui::SliderInt("Pairs", &benchmarkPairs, 10, 1000);
+    if (ImGui::Button("Run benchmark")) {
+        requests.runBenchmark = true;
+    }
+    drawWrappedText("Window freezes while it runs");
+
+    if (!summary.has) {
+        return;
+    }
+
+    const char* rowNames[4] = {"Dijkstra", "A*", "Linear", "std heap"};
+    ImGuiTableFlags tableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg;
+    if (ImGui::BeginTable("BenchmarkStats", 3, tableFlags)) {
+        ImGui::TableSetupColumn("Algorithm", ImGuiTableColumnFlags_WidthStretch, 1.15f);
+        ImGui::TableSetupColumn("avg ms", ImGuiTableColumnFlags_WidthStretch, 0.9f);
+        ImGui::TableSetupColumn("avg visited", ImGuiTableColumnFlags_WidthStretch, 1.25f);
+        ImGui::TableHeadersRow();
+
+        for (int a = 0; a < 4; a++) {
+            if (a == 2 && summary.linearSkipped) {
+                drawTableRow(rowNames[a], "skipped", "skipped");
+            } else {
+                drawTableRow(rowNames[a], doubleToString(summary.avgMs[a]), doubleToString(summary.avgVisited[a]));
+            }
+        }
+
+        ImGui::EndTable();
+    }
+
+    std::stringstream infoSs;
+    infoSs << "Mismatches: " << summary.mismatches
+           << "   No route: " << summary.noRoutePairs;
+    std::string infoText = infoSs.str();
+    ImGui::TextUnformatted(infoText.c_str());
+}
+
 void drawControlsSection() {
     if (!ImGui::CollapsingHeader("Controls", ImGuiTreeNodeFlags_DefaultOpen)) {
         return;
@@ -175,13 +216,14 @@ void drawControlsSection() {
     ImGui::TextUnformatted("F11 = fullscreen");
 }
 
-void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& requests, std::string& fileStatus) {
+void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& requests, std::string& fileStatus, int& benchmarkPairs, BenchmarkSummary& summary) {
     requests.switchAlgorithm = false;
     requests.undo = false;
     requests.redo = false;
     requests.nextStep = false;
     requests.save = false;
     requests.load = false;
+    requests.runBenchmark = false;
 
     float screenWidth = (float) GetScreenWidth();
     float screenHeight = (float) GetScreenHeight();
@@ -194,6 +236,7 @@ void drawPanel(RouteState& route, ClosureState& closures, PanelRequests& request
         drawAnimationSection(route, requests);
         drawClosureSection(closures, requests);
         drawSaveLoadSection(requests, fileStatus);
+        drawBenchmarkSection(requests, benchmarkPairs, summary);
         drawControlsSection();
     }
     ImGui::End();
