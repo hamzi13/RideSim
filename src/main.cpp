@@ -109,22 +109,6 @@ int main() {
     std::chrono::duration<double, std::milli> graphMs = graphEnd - graphStart;
     std::cout << "Built graph in " << graphMs.count() << " ms" << std::endl;
 
-    int testStart = lookupNode(TEST_START_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
-    int testFar = lookupNode(TEST_FAR_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
-    int testMid = lookupNode(TEST_MID_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
-    if (testStart == -1 || testFar == -1 || testMid == -1) {
-        std::cout << "Test nodes aren't in this map, skipping Dijkstra test" << std::endl;
-    } else {
-        runDijkstraTest(graph, edges, nodeCount, testStart, testFar);
-        runDijkstraTest(graph, edges, nodeCount, testStart, testMid);
-    }
-
-    double* routeDist = new double[nodeCount];       // freed at the end of main
-    int* routeParentEdge = new int[nodeCount];       // freed at the end of main
-    bool* routeVisited = new bool[nodeCount];        // freed at the end of main
-    RouteState route;
-    resetRoute(route);
-
     Vector2* positions = projectNodes(nodes, nodeCount);
     KDTree kdTree;   // destructor frees all nodes when main ends
     std::chrono::high_resolution_clock::time_point kdStart = std::chrono::high_resolution_clock::now();
@@ -133,6 +117,22 @@ int main() {
     std::chrono::duration<double, std::milli> kdMs = kdEnd - kdStart;
     std::cout << "Built KD-tree in " << kdMs.count() << " ms (" << kdTree.getSize() << " nodes)" << std::endl;
     benchmarkNearest(kdTree, positions, nodeCount, NEAREST_TEST_QUERIES);
+
+    int testStart = lookupNode(TEST_START_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
+    int testFar = lookupNode(TEST_FAR_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
+    int testMid = lookupNode(TEST_MID_ID, LOOKUP_MODE, nodes, nodeCount, nodeIndex, stdIndex);
+    if (testStart == -1 || testFar == -1 || testMid == -1) {
+        std::cout << "Test nodes aren't in this map, skipping Dijkstra test" << std::endl;
+    } else {
+        runDijkstraTest(graph, edges, nodeCount, testStart, testFar, positions);
+        runDijkstraTest(graph, edges, nodeCount, testStart, testMid, positions);
+    }
+
+    double* routeDist = new double[nodeCount];       // freed at the end of main
+    int* routeParentEdge = new int[nodeCount];       // freed at the end of main
+    bool* routeVisited = new bool[nodeCount];        // freed at the end of main
+    RouteState route;
+    resetRoute(route);
 
     Vector2* shapePositions = projectShapes(shapes, shapeCount, nodes, nodeCount);
 
@@ -158,7 +158,11 @@ int main() {
         if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
             Vector2 mouseWorld = GetScreenToWorld2D(GetMousePosition(), camera);
             int clickedNode = snapToNode(kdTree, positions, nodeCount, mouseWorld);
-            pickRouteNode(route, clickedNode, graph, edges, routeDist, routeParentEdge, routeVisited);
+            pickRouteNode(route, clickedNode, graph, positions, routeDist, routeParentEdge, routeVisited);
+        }
+
+        if (IsKeyPressed(KEY_TAB)) {
+            toggleAlgorithm(route, graph, positions, routeDist, routeParentEdge, routeVisited);
         }
 
         updateRoute(route, graph, edges);
@@ -222,7 +226,7 @@ int main() {
         drawRouteMarkers(positions, route.startNode, route.endNode, camera);
         EndMode2D();
 
-        DrawText("Drag to pan, scroll to zoom, right-click to pick start/end, F11 fullscreen", 20, 20, 20, RAYWHITE);
+        DrawText("Drag to pan, scroll to zoom, right-click to pick start/end, TAB Dijkstra/A*, F11 fullscreen", 20, 20, 20, RAYWHITE);
         DrawFPS(20, 50);
         drawRouteInfo(route, 20, 80);
         EndDrawing();
