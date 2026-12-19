@@ -2,8 +2,6 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
-#include <sstream>
-#include <string>
 
 void printRoadAction(const char* prefix, RoadAction action, bool closedNow) {
     const char* verb = "reopened";
@@ -211,14 +209,4 @@ int findNearestEdge(Vector2* positions, Vector2* shapePositions, Edge* edges, in
     std::cout << "No road near the click (" << elapsedMs.count() << " ms, "
               << segmentsChecked << " segments checked)" << std::endl;
     return -1;
-}
-
-void drawClosureInfo(ClosureState& closures, int x, int y) {
-    std::stringstream ss;
-    ss << "Closed roads: " << closures.closedRoadCount
-       << " (undo " << closures.undoStack.getSize()
-       << ", redo " << closures.redoStack.getSize()
-       << ")   Shift+right-click = close/reopen, Ctrl+Z/Y = undo/redo";
-    std::string text = ss.str();
-    DrawText(text.c_str(), x, y, 20, RAYWHITE);
 }

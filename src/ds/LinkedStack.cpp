@@ -54,3 +54,22 @@ void LinkedStack::clear() {
     top = nullptr;
     size = 0;
 }
+
+void LinkedStack::writeFromBottom(StackNode* node, std::ofstream& file) {
+    if (node == nullptr) {
+        return;
+    }
+
+    // go to the bottom first so actions write in the order they happened
+    writeFromBottom(node->next, file);
+
+    int closingFlag = 0;
+    if (node->action.closing) {
+        closingFlag = 1;
+    }
+    file << closingFlag << " " << node->action.edgeA << " " << node->action.edgeB << "\n";
+}
+
+void LinkedStack::writeToFile(std::ofstream& file) {
+    writeFromBottom(top, file);
+}

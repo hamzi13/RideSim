@@ -24,6 +24,5 @@ bool undoRoadAction(ClosureState& closures, Graph& graph, Edge* edges);
 bool redoRoadAction(ClosureState& closures, Graph& graph, Edge* edges);
 
 int findNearestEdge(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, Vector2 point, float maxDistance);
-void drawClosureInfo(ClosureState& closures, int x, int y);
 
 #endif //RIDESIM_ROADCLOSURES_H

@@ -21,6 +21,10 @@ struct RouteState {
     bool searchChanged; // main redraws the search texture when this is true
     bool found;         // true once the search found a path start -> end
     bool useAStar = false;   // kept across resetRoute so the mode stays for the next pair
+    int speedDivisor = 60;
+    bool instantMode = false;
+    bool stepMode = false;
+    bool stepRequested = false;
     double distance;
     int roadCount;
     int visitedCount;
@@ -48,7 +52,5 @@ void toggleAlgorithm(RouteState& route, Graph& graph, Vector2* positions, double
 void recalculateRoute(RouteState& route, Graph& graph, Vector2* positions, double* dist, int* parentEdge, bool* visited);
 
 void updateRoute(RouteState& route, Graph& graph, Edge* edges);
-
-void drawRouteInfo(RouteState& route, int x, int y);
 
 #endif //RIDESIM_ROUTEPLANNER_H

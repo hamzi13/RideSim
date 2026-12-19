@@ -1,6 +1,8 @@
 #ifndef RIDESIM_LINKEDSTACK_H
 #define RIDESIM_LINKEDSTACK_H
 
+#include <fstream>
+
 struct RoadAction {
     bool closing;
     int edgeA;
@@ -24,8 +26,10 @@ public:
     bool isEmpty();
     int getSize();
     void clear();
+    void writeToFile(std::ofstream& file);
 
 private:
+    void writeFromBottom(StackNode* node, std::ofstream& file);
     StackNode* top;
     int size;
 };
