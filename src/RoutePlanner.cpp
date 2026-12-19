@@ -141,6 +141,16 @@ void toggleAlgorithm(RouteState& route, Graph& graph, Vector2* positions, double
     }
 }
 
+void recalculateRoute(RouteState& route, Graph& graph, Vector2* positions, double* dist, int* parentEdge, bool* visited) {
+    // old stats were on a different graph
+    route.dijkstraStats.has = false;
+    route.aStarStats.has = false;
+
+    if (route.startNode != -1 && route.endNode != -1) {
+        restartSearch(route, graph, positions, dist, parentEdge, visited);
+    }
+}
+
 void updateRoute(RouteState& route, Graph& graph, Edge* edges) {
     if (route.exploring) {
         int popsThisFrame = 1 + route.run.visitedCount / SPEED_DIVISOR;

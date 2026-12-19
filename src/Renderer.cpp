@@ -74,6 +74,8 @@ const Color ROAD_COLORS[5] = {
 };
 const float ROAD_WIDTHS[5] = {4.0f, 3.0f, 2.0f, 1.5f, 1.0f};
 const float MIN_ZOOM_SMALL_ROADS = 0.05f;
+const Color CLOSED_COLOR = {255, 40, 40, 255};
+const float CLOSED_WIDTH = 4.0f;
 
 void drawRoadSegment(Vector2 start, Vector2 end, int roadClass, float worldWidth, Color color) {
     if (roadClass == 4) {
@@ -116,7 +118,7 @@ bool edgeIsVisible(Vector2* positions, Vector2* shapePositions, const Edge& edge
     return true;
 }
 
-void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, Camera2D camera, int screenWidth, int screenHeight) {
+void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edgeCount, Camera2D camera, int screenWidth, int screenHeight, bool* edgeClosed) {
     Vector2 topLeft = GetScreenToWorld2D({0.0f, 0.0f}, camera);
     Vector2 bottomRight = GetScreenToWorld2D({(float) screenWidth, (float) screenHeight}, camera);
     float minX = topLeft.x;
@@ -158,6 +160,31 @@ void drawRoads(Vector2* positions, Vector2* shapePositions, Edge* edges, int edg
                 }
             }
             drawRoadSegment(prev, positions[edges[i].to], roadClass, worldWidth, color);
+        }
+    }
+
+    // drawn last so closed roads sit on top
+    if (edgeClosed != nullptr) {
+        float closedWorldWidth = CLOSED_WIDTH / camera.zoom;
+        for (int i = 0; i < edgeCount; i++) {
+            if (!edgeClosed[i]) {
+                continue;
+            }
+            if (!edgeIsVisible(positions, shapePositions, edges[i], minX, minY, maxX, maxY)) {
+                continue;
+            }
+
+            Vector2 prev = positions[edges[i].from];
+            if (shapePositions != nullptr) {
+                int first = edges[i].firstShapePoint;
+                int count = edges[i].shapePointCount;
+                for (int j = 0; j < count; j++) {
+                    Vector2 next = shapePositions[first + j];
+                    DrawLineEx(prev, next, closedWorldWidth, CLOSED_COLOR);
+                    prev = next;
+                }
+            }
+            DrawLineEx(prev, positions[edges[i].to], closedWorldWidth, CLOSED_COLOR);
         }
     }
 }

@@ -45,6 +45,8 @@ void pickRouteNode(RouteState& route, int node, Graph& graph, Vector2* positions
 
 void toggleAlgorithm(RouteState& route, Graph& graph, Vector2* positions, double* dist, int* parentEdge, bool* visited);
 
+void recalculateRoute(RouteState& route, Graph& graph, Vector2* positions, double* dist, int* parentEdge, bool* visited);
+
 void updateRoute(RouteState& route, Graph& graph, Edge* edges);
 
 void drawRouteInfo(RouteState& route, int x, int y);
