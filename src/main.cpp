@@ -1,4 +1,6 @@
 #include "raylib.h"
+#include "rlImGui.h"
+#include "imgui.h"
 #include "MapLoader.h"
 #include "Renderer.h"
 #include "CameraControl.h"
@@ -11,6 +13,7 @@
 #include "RoadClosures.h"
 #include "RoutePlanner.h"
 #include "RouteDraw.h"
+#include "ui/Panels.h"
 #include <iostream>
 #include <chrono>
 #include <unordered_map>   // BASELINE
@@ -147,12 +150,17 @@ int main() {
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "RideSim");
     SetWindowMinSize(640, 360);
     SetTargetFPS(60);
+    rlImGuiSetup(true);
+    // rlImGui loads a DPI-scaled bitmap font, switch to imgui's scalable font at 18 px
+    ImGui::GetIO().FontDefault = ImGui::GetIO().Fonts->AddFontDefaultVector();
+    ImGui::GetStyle().FontSizeBase = 18.0f;
 
     Camera2D camera = makeFitCamera(positions, nodeCount, GetScreenWidth(), GetScreenHeight());
     RenderTexture2D mapTexture = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());   // unloaded on resize and before CloseWindow
     RenderTexture2D searchTexture = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());   // unloaded on resize and before CloseWindow
     bool mapNeedsRedraw = true;
     Camera2D lastCamera = camera;
+    PanelRequests requests = {false, false, false, false};
 
     while (!WindowShouldClose()) {
         // smoother on Windows than ToggleFullscreen, which switches the monitor resolution
@@ -160,38 +168,44 @@ int main() {
             ToggleBorderlessWindowed();
         }
 
-        updateCamera(camera);
-
+        bool mouseOnPanel = ImGui::GetIO().WantCaptureMouse;
         bool roadsChanged = false;
-        if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
-            Vector2 mouseWorld = GetScreenToWorld2D(GetMousePosition(), camera);
-            bool shiftDown = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-            if (shiftDown) {
-                // pixels -> world metres, same idea as the road widths
-                int edgeIndex = findNearestEdge(positions, shapePositions, edges, edgeCount, mouseWorld, PICK_DISTANCE_PIXELS / camera.zoom);
-                if (edgeIndex != -1 && toggleRoad(closures, graph, edges, edgeIndex)) {
-                    roadsChanged = true;
+        if (!mouseOnPanel) {
+            updateCamera(camera);
+
+            if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+                Vector2 mouseWorld = GetScreenToWorld2D(GetMousePosition(), camera);
+                bool shiftDown = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+                if (shiftDown) {
+                    // pixels -> world metres, same idea as the road widths
+                    int edgeIndex = findNearestEdge(positions, shapePositions, edges, edgeCount, mouseWorld, PICK_DISTANCE_PIXELS / camera.zoom);
+                    if (edgeIndex != -1 && toggleRoad(closures, graph, edges, edgeIndex)) {
+                        roadsChanged = true;
+                    }
+                } else {
+                    int clickedNode = snapToNode(kdTree, positions, nodeCount, mouseWorld);
+                    pickRouteNode(route, clickedNode, graph, positions, routeDist, routeParentEdge, routeVisited);
                 }
-            } else {
-                int clickedNode = snapToNode(kdTree, positions, nodeCount, mouseWorld);
-                pickRouteNode(route, clickedNode, graph, positions, routeDist, routeParentEdge, routeVisited);
             }
         }
 
-        if (IsKeyPressed(KEY_TAB)) {
+        if (IsKeyPressed(KEY_TAB) || requests.switchAlgorithm) {
             toggleAlgorithm(route, graph, positions, routeDist, routeParentEdge, routeVisited);
         }
 
         bool ctrlDown = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
-        if (ctrlDown && IsKeyPressed(KEY_Z)) {
+        if ((ctrlDown && IsKeyPressed(KEY_Z)) || requests.undo) {
             if (undoRoadAction(closures, graph, edges)) {
                 roadsChanged = true;
             }
         }
-        if (ctrlDown && IsKeyPressed(KEY_Y)) {
+        if ((ctrlDown && IsKeyPressed(KEY_Y)) || requests.redo) {
             if (redoRoadAction(closures, graph, edges)) {
                 roadsChanged = true;
             }
+        }
+        if ((IsKeyPressed(KEY_N) || requests.nextStep) && route.stepMode) {
+            route.stepRequested = true;
         }
         if (roadsChanged) {
             mapNeedsRedraw = true;   // closed roads live in the map texture
@@ -259,15 +273,17 @@ int main() {
         drawRouteMarkers(positions, route.startNode, route.endNode, camera);
         EndMode2D();
 
-        DrawText("Drag to pan, scroll to zoom, right-click to pick start/end, TAB Dijkstra/A*, F11 fullscreen", 20, 20, 20, RAYWHITE);
-        DrawFPS(20, 50);
-        drawClosureInfo(closures, 20, 80);
-        drawRouteInfo(route, 20, 105);
+        DrawFPS(20, 20);
+
+        rlImGuiBegin();
+        drawPanel(route, closures, requests);
+        rlImGuiEnd();
         EndDrawing();
     }
 
     UnloadRenderTexture(searchTexture);
     UnloadRenderTexture(mapTexture);
+    rlImGuiShutdown();
     CloseWindow();
     resetRoute(route);   // frees the path array
     delete[] routeVisited;

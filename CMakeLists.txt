@@ -8,6 +8,24 @@ FetchContent_Declare(raylib
         GIT_TAG 5.5)
 FetchContent_MakeAvailable(raylib)
 
+FetchContent_Declare(imgui
+        GIT_REPOSITORY https://github.com/ocornut/imgui.git
+        GIT_TAG v1.92.9b)
+FetchContent_Declare(rlimgui
+        GIT_REPOSITORY https://github.com/raylib-extras/rlImGui.git
+        GIT_TAG 5c17e70e98ae9f50ca94bdcad0e3b3536b46a203)
+FetchContent_MakeAvailable(imgui rlimgui)
+
+add_library(imgui_lib STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${rlimgui_SOURCE_DIR}/rlImGui.cpp)
+target_include_directories(imgui_lib PUBLIC ${imgui_SOURCE_DIR} ${rlimgui_SOURCE_DIR})
+target_compile_definitions(imgui_lib PUBLIC NO_FONT_AWESOME)
+target_link_libraries(imgui_lib PUBLIC raylib)
+
 add_executable(ridesim src/main.cpp
         src/MapLoader.cpp
         src/MapLoader.h
@@ -43,5 +61,7 @@ add_executable(ridesim src/main.cpp
         src/bench/NearestBenchmark.h
         src/bench/ClosureTest.cpp
         src/bench/ClosureTest.h
+        src/ui/Panels.cpp
+        src/ui/Panels.h
         src/MapTypes.h)
-target_link_libraries(ridesim raylib)
+target_link_libraries(ridesim raylib imgui_lib)

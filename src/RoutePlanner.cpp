@@ -1,11 +1,7 @@
 #include "RoutePlanner.h"
 #include <iostream>
-#include <sstream>
-#include <string>
 #include <chrono>
 
-// the bigger the explored area, the faster it goes; bigger number = slower animation
-const int SPEED_DIVISOR = 60;
 const int PATH_GROW_FRAMES = 60;   // about 1 second
 
 void resetRoute(RouteState& route) {
@@ -108,6 +104,7 @@ void restartSearch(RouteState& route, Graph& graph, Vector2* positions, double* 
     route.timeMs = 0.0;
 
     startDijkstra(route.run, graph, route.startNode, route.endNode, dist, parentEdge, visited, route.useAStar, positions);
+    route.stepRequested = false;
     route.searchChanged = true;
     route.exploring = true;
 }
@@ -153,19 +150,37 @@ void recalculateRoute(RouteState& route, Graph& graph, Vector2* positions, doubl
 
 void updateRoute(RouteState& route, Graph& graph, Edge* edges) {
     if (route.exploring) {
-        int popsThisFrame = 1 + route.run.visitedCount / SPEED_DIVISOR;
-
-        // only the pops are timed, not the drawing
-        std::chrono::high_resolution_clock::time_point startTime = std::chrono::high_resolution_clock::now();
-        for (int i = 0; i < popsThisFrame && !route.run.finished; i++) {
-            stepDijkstra(route.run, graph, edges);
+        int popsThisFrame = 0;
+        if (!route.instantMode) {
+            if (route.stepMode) {
+                if (route.stepRequested) {
+                    popsThisFrame = 1;
+                    route.stepRequested = false;
+                }
+            } else {
+                popsThisFrame = 1 + route.run.visitedCount / route.speedDivisor;
+            }
         }
-        std::chrono::high_resolution_clock::time_point endTime = std::chrono::high_resolution_clock::now();
-        std::chrono::duration<double, std::milli> elapsedMs = endTime - startTime;
-        route.timeMs += elapsedMs.count();
 
-        route.visitedCount = route.run.visitedCount;
-        route.searchChanged = true;
+        if (route.instantMode || popsThisFrame > 0) {
+            // only the pops are timed, not the drawing
+            std::chrono::high_resolution_clock::time_point startTime = std::chrono::high_resolution_clock::now();
+            if (route.instantMode) {
+                while (!route.run.finished) {
+                    stepDijkstra(route.run, graph, edges);
+                }
+            } else {
+                for (int i = 0; i < popsThisFrame && !route.run.finished; i++) {
+                    stepDijkstra(route.run, graph, edges);
+                }
+            }
+            std::chrono::high_resolution_clock::time_point endTime = std::chrono::high_resolution_clock::now();
+            std::chrono::duration<double, std::milli> elapsedMs = endTime - startTime;
+            route.timeMs += elapsedMs.count();
+
+            route.visitedCount = route.run.visitedCount;
+            route.searchChanged = true;
+        }
 
         if (route.run.finished) {
             route.exploring = false;
@@ -179,7 +194,11 @@ void updateRoute(RouteState& route, Graph& graph, Edge* edges) {
                 route.distance = route.run.dist[route.endNode];
                 route.pathEdges = buildPath(edges, route.run.parentEdge, route.startNode, route.endNode, route.pathCount);
                 route.roadCount = route.pathCount;
-                route.shownPathEdges = 0;
+                if (route.instantMode) {
+                    route.shownPathEdges = route.pathCount;
+                } else {
+                    route.shownPathEdges = 0;
+                }
 
                 RunStats stats;
                 stats.has = true;
@@ -204,58 +223,13 @@ void updateRoute(RouteState& route, Graph& graph, Edge* edges) {
     }
 
     if (route.found && route.shownPathEdges < route.pathCount) {
-        route.shownPathEdges += 1 + route.pathCount / PATH_GROW_FRAMES;
-        if (route.shownPathEdges > route.pathCount) {
+        if (route.instantMode) {
             route.shownPathEdges = route.pathCount;
+        } else {
+            route.shownPathEdges += 1 + route.pathCount / PATH_GROW_FRAMES;
+            if (route.shownPathEdges > route.pathCount) {
+                route.shownPathEdges = route.pathCount;
+            }
         }
-    }
-}
-
-void drawStatsLine(const char* label, RunStats& stats, int x, int y) {
-    int metres = (int) (stats.distance + 0.5);
-    std::stringstream ss;
-    ss << label << metres << " m, " << stats.roadCount << " roads, "
-       << stats.visitedCount << " nodes visited, " << stats.timeMs << " ms";
-    std::string text = ss.str();
-    DrawText(text.c_str(), x, y, 20, RAYWHITE);
-}
-
-void drawRouteInfo(RouteState& route, int x, int y) {
-    int lineY = y;
-
-    const char* modeText = "Algorithm: Dijkstra  (TAB to switch)";
-    if (route.useAStar) {
-        modeText = "Algorithm: A*  (TAB to switch)";
-    }
-    DrawText(modeText, x, lineY, 20, RAYWHITE);
-    lineY += 25;
-
-    std::stringstream ss;
-    if (route.startNode == -1) {
-        ss << "Right-click a road to pick the start";
-    } else if (route.endNode == -1) {
-        ss << "Right-click a road to pick the end";
-    } else if (route.exploring) {
-        ss << "Exploring... " << route.visitedCount << " nodes visited, " << route.timeMs << " ms";
-    } else if (route.found) {
-        int metres = (int) (route.distance + 0.5);
-        ss << "Route: " << metres << " m, " << route.roadCount << " roads, "
-           << route.visitedCount << " nodes visited, " << route.timeMs
-           << " ms  (right-click for a new start)";
-    } else {
-        ss << "No route between these two points  (right-click for a new start)";
-    }
-
-    std::string text = ss.str();
-    // DrawText only takes a C string
-    DrawText(text.c_str(), x, lineY, 20, RAYWHITE);
-    lineY += 25;
-
-    if (route.dijkstraStats.has) {
-        drawStatsLine("Dijkstra: ", route.dijkstraStats, x, lineY);
-        lineY += 25;
-    }
-    if (route.aStarStats.has) {
-        drawStatsLine("A*:       ", route.aStarStats, x, lineY);
     }
 }
