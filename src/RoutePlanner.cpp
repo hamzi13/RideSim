@@ -24,7 +24,7 @@ void resetRoute(RouteState& route) {
     route.shownPathEdges = 0;
 }
 
-// brute force over all nodes; the KD-tree replaces this later and this becomes its baseline
+// brute force over all nodes, now kept as the KD-tree's baseline
 int findNearestNode(Vector2* positions, int nodeCount, Vector2 point) {
     if (positions == nullptr || nodeCount < 1) {
         return -1;
@@ -47,6 +47,51 @@ int findNearestNode(Vector2* positions, int nodeCount, Vector2 point) {
     }
 
     return bestIndex;
+}
+
+int snapToNode(KDTree& tree, Vector2* positions, int nodeCount, Vector2 point) {
+    if (positions == nullptr || nodeCount < 1) {
+        return -1;
+    }
+
+    std::chrono::high_resolution_clock::time_point kdStart = std::chrono::high_resolution_clock::now();
+    int kdNode = tree.findNearest(point);
+    std::chrono::high_resolution_clock::time_point kdEnd = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double, std::micro> kdUs = kdEnd - kdStart;
+    int checkedCount = tree.getLastCheckedCount();
+
+    std::chrono::high_resolution_clock::time_point bruteStart = std::chrono::high_resolution_clock::now();
+    int bruteNode = findNearestNode(positions, nodeCount, point);
+    std::chrono::high_resolution_clock::time_point bruteEnd = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double, std::micro> bruteUs = bruteEnd - bruteStart;
+
+    std::cout << "Snap: node " << kdNode
+              << " (KD-tree " << kdUs.count() << " us, " << checkedCount << " nodes checked"
+              << " | brute force " << bruteUs.count() << " us)" << std::endl;
+
+    if (kdNode < 0 || bruteNode < 0) {
+        if (kdNode != bruteNode) {
+            std::cout << "Warning: KD-tree picked node " << kdNode
+                      << " but brute force picked node " << bruteNode << std::endl;
+        }
+        return kdNode;
+    }
+
+    double kdDx = positions[kdNode].x - point.x;
+    double kdDy = positions[kdNode].y - point.y;
+    double kdDistSq = kdDx * kdDx + kdDy * kdDy;
+
+    double bruteDx = positions[bruteNode].x - point.x;
+    double bruteDy = positions[bruteNode].y - point.y;
+    double bruteDistSq = bruteDx * bruteDx + bruteDy * bruteDy;
+
+    if (kdDistSq != bruteDistSq) {
+        std::cout << "Warning: KD-tree node " << kdNode << " (distSq " << kdDistSq
+                  << ") does not match brute-force node " << bruteNode << " (distSq " << bruteDistSq << ")"
+                  << std::endl;
+    }
+
+    return kdNode;
 }
 
 void pickRouteNode(RouteState& route, int node, Graph& graph, Edge* edges, double* dist, int* parentEdge, bool* visited) {

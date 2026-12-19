@@ -2,7 +2,9 @@
 #include "MapLoader.h"
 #include "Renderer.h"
 #include "CameraControl.h"
+#include "ds/KDTree.h"
 #include "bench/LookupBenchmark.h"
+#include "bench/NearestBenchmark.h"
 #include "graph/Graph.h"
 #include "graph/Dijkstra.h"
 #include "RoutePlanner.h"
@@ -17,6 +19,7 @@ const int SCREEN_HEIGHT = 720;
 const bool LOAD_KARACHI = false;
 const int LOOKUP_MODE = LOOKUP_OUR_HASH;   // LOOKUP_LINEAR / LOOKUP_OUR_HASH / LOOKUP_STD_MAP, for the benchmark
 const bool RUN_ALL_BENCHMARKS = false;   // true = time all 3 lookup methods at startup (linear takes ~1 min on karachi)
+const int NEAREST_TEST_QUERIES = 1000;
 
 // GIKI test pairs, answers checked with a python dijkstra on the csvs
 const long long TEST_START_ID = 2279796208;
@@ -123,6 +126,14 @@ int main() {
     resetRoute(route);
 
     Vector2* positions = projectNodes(nodes, nodeCount);
+    KDTree kdTree;   // destructor frees all nodes when main ends
+    std::chrono::high_resolution_clock::time_point kdStart = std::chrono::high_resolution_clock::now();
+    kdTree.build(positions, nodeCount);
+    std::chrono::high_resolution_clock::time_point kdEnd = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double, std::milli> kdMs = kdEnd - kdStart;
+    std::cout << "Built KD-tree in " << kdMs.count() << " ms (" << kdTree.getSize() << " nodes)" << std::endl;
+    benchmarkNearest(kdTree, positions, nodeCount, NEAREST_TEST_QUERIES);
+
     Vector2* shapePositions = projectShapes(shapes, shapeCount, nodes, nodeCount);
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
@@ -146,7 +157,7 @@ int main() {
 
         if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
             Vector2 mouseWorld = GetScreenToWorld2D(GetMousePosition(), camera);
-            int clickedNode = findNearestNode(positions, nodeCount, mouseWorld);
+            int clickedNode = snapToNode(kdTree, positions, nodeCount, mouseWorld);
             pickRouteNode(route, clickedNode, graph, edges, routeDist, routeParentEdge, routeVisited);
         }
 

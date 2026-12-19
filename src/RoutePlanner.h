@@ -2,6 +2,7 @@
 #define RIDESIM_ROUTEPLANNER_H
 
 #include "raylib.h"
+#include "ds/KDTree.h"
 #include "graph/Graph.h"
 #include "graph/Dijkstra.h"
 
@@ -24,6 +25,8 @@ struct RouteState {
 void resetRoute(RouteState& route);
 
 int findNearestNode(Vector2* positions, int nodeCount, Vector2 point);
+
+int snapToNode(KDTree& tree, Vector2* positions, int nodeCount, Vector2 point);
 
 void pickRouteNode(RouteState& route, int node, Graph& graph, Edge* edges, double* dist, int* parentEdge, bool* visited);
 

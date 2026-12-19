@@ -25,11 +25,17 @@ add_executable(ridesim src/main.cpp
         src/ds/MinHeap.h
         src/ds/ArrayStack.cpp
         src/ds/ArrayStack.h
+        src/ds/Sort.cpp
+        src/ds/Sort.h
+        src/ds/KDTree.cpp
+        src/ds/KDTree.h
         src/graph/Graph.cpp
         src/graph/Graph.h
         src/graph/Dijkstra.cpp
         src/graph/Dijkstra.h
         src/bench/LookupBenchmark.cpp
         src/bench/LookupBenchmark.h
+        src/bench/NearestBenchmark.cpp
+        src/bench/NearestBenchmark.h
         src/MapTypes.h)
 target_link_libraries(ridesim raylib)
