@@ -198,6 +198,11 @@ int main() {
     addStartupPhase(startup, "Arrays + project shapes", msSince(lap));
     lap = timeNow();
 
+    DrawIndex drawIndex;
+    buildDrawIndex(drawIndex, positions, shapePositions, edges, edgeCount);
+    addStartupPhase(startup, "Build draw index", msSince(lap));
+    lap = timeNow();
+
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "RideSim");
     SetWindowMinSize(640, 360);
@@ -326,7 +331,7 @@ int main() {
                 BeginTextureMode(mapTexture);
                 ClearBackground({15, 15, 20, 255});
                 BeginMode2D(camera);
-                perf.mapSegments = drawRoads(positions, shapePositions, edges, edgeCount, camera, screenWidth, screenHeight, closures.edgeClosed);
+                perf.mapSegments = drawRoads(positions, shapePositions, edges, edgeCount, drawIndex, camera, screenWidth, screenHeight, closures.edgeClosed);
                 EndMode2D();
                 EndTextureMode();
                 perf.mapDrawMs = msSince(mapStart);
@@ -343,7 +348,7 @@ int main() {
                 // the arrays only hold real data once a run has started
                 if (route.endNode != -1) {
                     BeginMode2D(camera);
-                    drawnSearchSegments = drawSearch(positions, shapePositions, edges, nodeCount, routeDist, routeParentEdge, routeVisited, camera, screenWidth, screenHeight);
+                    drawnSearchSegments = drawSearch(positions, shapePositions, edges, nodeCount, drawIndex, routeDist, routeParentEdge, routeVisited, camera, screenWidth, screenHeight);
                     EndMode2D();
                 }
                 EndTextureMode();
@@ -392,6 +397,7 @@ int main() {
     delete[] routeParentEdge;
     delete[] routeDist;
     freeClosures(closures);
+    freeDrawIndex(drawIndex);
     delete[] shapePositions;
     delete[] positions;
     delete[] shapes;

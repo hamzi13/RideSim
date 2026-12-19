@@ -37,7 +37,7 @@ int drawEdgeShape(Vector2* positions, Vector2* shapePositions, const Edge& edge,
     return segmentCount;
 }
 
-int drawSearch(Vector2* positions, Vector2* shapePositions, Edge* edges, int nodeCount, double* dist, int* parentEdge, bool* visited, Camera2D camera, int screenWidth, int screenHeight) {
+int drawSearch(Vector2* positions, Vector2* shapePositions, Edge* edges, int nodeCount, const DrawIndex& drawIndex, double* dist, int* parentEdge, bool* visited, Camera2D camera, int screenWidth, int screenHeight) {
     Vector2 topLeft = GetScreenToWorld2D({0.0f, 0.0f}, camera);
     Vector2 bottomRight = GetScreenToWorld2D({(float) screenWidth, (float) screenHeight}, camera);
     float minX = topLeft.x;
@@ -54,7 +54,7 @@ int drawSearch(Vector2* positions, Vector2* shapePositions, Edge* edges, int nod
         if (edgeIndex == -1) {
             continue;
         }
-        if (!edgeIsVisible(positions, shapePositions, edges[edgeIndex], minX, minY, maxX, maxY)) {
+        if (!edgeIsVisible(drawIndex.edgeBoxes[edgeIndex], minX, minY, maxX, maxY)) {
             continue;
         }
 
